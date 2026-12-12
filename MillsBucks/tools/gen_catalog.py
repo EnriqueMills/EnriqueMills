@@ -24,6 +24,14 @@ def swift_amount(a):
     return str(int(a)) if float(a) == int(a) else str(a)
 
 
+def swift_cap(rule):
+    """`cap:` argument for a Rule literal; nil when the rule has no limit."""
+    cap = rule.get("cap")
+    if not cap:
+        return "nil"
+    return "RuleCap(times: %d, per: .%s)" % (int(cap["times"]), cap["per"])
+
+
 def write_swift():
     lines = [
         "import Foundation",
@@ -41,12 +49,12 @@ def write_swift():
                      % (swift_string(c["id"]), swift_string(c["name"]), swift_string(c["emoji"])))
     lines += ["    ]", "", "    static let earnRules: [Rule] = ["]
     for r in CATALOG["earnRules"]:
-        lines.append("        Rule(id: %s, title: %s, amount: %s, emoji: %s, categoryID: %s),"
+        lines.append("        Rule(id: %s, title: %s, amount: %s, emoji: %s, categoryID: %s, cap: %s),"
                      % (swift_string(r["id"]), swift_string(r["title"]), swift_amount(r["amount"]),
-                        swift_string(r["emoji"]), swift_string(r["category"])))
+                        swift_string(r["emoji"]), swift_string(r["category"]), swift_cap(r)))
     lines += ["    ]", "", "    static let spendRules: [Rule] = ["]
     for r in CATALOG["spendRules"]:
-        lines.append("        Rule(id: %s, title: %s, amount: %s, emoji: %s, categoryID: nil),"
+        lines.append("        Rule(id: %s, title: %s, amount: %s, emoji: %s, categoryID: nil, cap: nil),"
                      % (swift_string(r["id"]), swift_string(r["title"]),
                         swift_amount(r["amount"]), swift_string(r["emoji"])))
     lines += [
@@ -54,7 +62,8 @@ def write_swift():
         "",
         "    static func starterData() -> AppData {",
         '        let kid = Kid(name: "My Kid")',
-        "        return AppData(rate: defaultRate,",
+        "        return AppData(version: AppData.currentVersion,",
+        "                       rate: defaultRate,",
         "                       kids: [kid],",
         "                       activeKidID: kid.id,",
         "                       entries: [],",
@@ -93,5 +102,6 @@ def write_web():
 if __name__ == "__main__":
     for p in (write_swift(), write_web()):
         print("wrote", p.relative_to(ROOT))
-    print("%d earning rules, %d spending rules, rate $%s"
-          % (len(CATALOG["earnRules"]), len(CATALOG["spendRules"]), CATALOG["rate"]))
+    capped = sum(1 for r in CATALOG["earnRules"] if r.get("cap"))
+    print("%d earning rules (%d capped), %d spending rules, rate $%s"
+          % (len(CATALOG["earnRules"]), capped, len(CATALOG["spendRules"]), CATALOG["rate"]))

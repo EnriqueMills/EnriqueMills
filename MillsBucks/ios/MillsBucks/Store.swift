@@ -92,13 +92,47 @@ final class Store: ObservableObject {
         data.earnRules.filter { $0.categoryID == category.id }
     }
 
+    // MARK: - Caps
+
+    /// How many times an entry counted against its rule. Entries logged before
+    /// caps existed carry no `qty`, so recover it from the amount where the
+    /// rule is still around, and otherwise count the entry once.
+    func quantity(of entry: LedgerEntry) -> Int {
+        if let qty = entry.qty, qty > 0 { return qty }
+        guard let ruleID = entry.ruleID,
+              let rule = data.earnRules.first(where: { $0.id == ruleID }),
+              rule.amount > 0 else { return 1 }
+        let guess = Int((entry.amount / rule.amount).rounded())
+        return guess > 0 ? guess : 1
+    }
+
+    /// nil when the rule has no cap.
+    func capUse(for rule: Rule) -> CapUse? {
+        guard let cap = rule.cap, cap.times > 0 else { return nil }
+        let since = periodStart(cap.per)
+        let used = entries
+            .filter { $0.kind == .earn && $0.ruleID == rule.id && $0.date >= since }
+            .reduce(0) { $0 + quantity(of: $1) }
+        return CapUse(used: used, limit: cap.times, period: cap.per)
+    }
+
+    /// Midnight today, or the most recent Monday — weeks run Monday to Sunday.
+    private func periodStart(_ per: CapPeriod) -> Date {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+        guard per == .week else { return today }
+        let back = (cal.component(.weekday, from: today) + 5) % 7
+        return cal.date(byAdding: .day, value: -back, to: today) ?? today
+    }
+
     // MARK: - Ledger
 
     @discardableResult
     func add(kind: EntryKind, title: String, amount: Double, emoji: String,
-             note: String = "", ruleID: String? = nil) -> LedgerEntry {
+             note: String = "", ruleID: String? = nil, qty: Int = 1) -> LedgerEntry {
         let entry = LedgerEntry(kidID: activeKid.id, kind: kind, title: title,
-                                amount: rounded(amount), emoji: emoji, note: note, ruleID: ruleID)
+                                amount: rounded(amount), emoji: emoji, note: note,
+                                ruleID: ruleID, qty: ruleID == nil ? nil : max(1, qty))
         data.entries.append(entry)
         save()
         return entry
@@ -213,6 +247,19 @@ final class Store: ObservableObject {
 
     private func rounded(_ v: Double) -> Double { (v * 100).rounded() / 100 }
 
+    /// v1 -> v2: the starter catalog gained per-rule caps. Copy them onto rules
+    /// the user already has, matched by id. Runs once, so a cap they later
+    /// clear stays cleared and rules they created themselves are never touched.
+    private func migrateCaps() {
+        guard data.version < AppData.currentVersion else { return }
+        let defaults = Dictionary(uniqueKeysWithValues:
+            Catalog.earnRules.compactMap { rule in rule.cap.map { (rule.id, $0) } })
+        for i in data.earnRules.indices where data.earnRules[i].cap == nil {
+            if let cap = defaults[data.earnRules[i].id] { data.earnRules[i].cap = cap }
+        }
+        data.version = AppData.currentVersion
+    }
+
     /// Guarantees the invariants every view relies on: at least one kid, a valid
     /// selection, a sane rate, and a non-empty catalog.
     private func repair() {
@@ -222,6 +269,10 @@ final class Store: ObservableObject {
         }
         if !(data.rate > 0) || !data.rate.isFinite { data.rate = Catalog.defaultRate }
         if data.earnRules.isEmpty { data.earnRules = Catalog.earnRules }
+        migrateCaps()
+        for i in data.earnRules.indices where (data.earnRules[i].cap?.times ?? 1) <= 0 {
+            data.earnRules[i].cap = nil
+        }
         if data.spendRules.isEmpty { data.spendRules = Catalog.spendRules }
         if data.categories.isEmpty { data.categories = Catalog.categories }
     }

@@ -11,16 +11,17 @@ There are two builds of the same app from the same scoring data:
 | Needs a Mac | No | Yes |
 | Needs an Apple Developer account | No | Free account works, re-sign every 7 days |
 | Works offline | Yes (service worker) | Yes |
-| Verified | 47 automated UI checks pass | Compiles clean in CI; **never run** — see Status |
+| Verified | 71 automated UI checks pass | Compiles clean in CI; **never run** — see Status |
 
 Both store data **only on the device**. Nothing is uploaded, there is no account,
 and there is no network call of any kind.
 
 ## Status, honestly
 
-The web app is tested: 47 end-to-end checks drive a real browser at iPhone
+The web app is tested: 71 end-to-end checks drive a real browser at iPhone
 viewport size and assert the arithmetic, persistence, multi-kid isolation, undo,
-both colour themes, and the backup round trip. Run them with
+both colour themes, the backup round trip, and the daily/weekly limits
+(including the one-shot migration that adds them to an existing install). Run them with
 `node tools/test_web.mjs`.
 
 The iOS app **compiles, but has never been run.** It was written on Linux, where
@@ -114,46 +115,46 @@ else is extrapolated from those and is meant to be retuned.
 
 #### 📚 Reading
 
-| Activity | Mills Bucks | Value |
-|---|--:|--:|
-| 📖 Read a short storybook | 1 | $2.25 |
-| 🗣️ Read aloud 20 minutes | 1 | $2.25 |
-| 📗 Read a chapter book chapter | 1.5 | $3.38 |
-| 🏁 Finish a chapter book | 5 | $11.25 |
-| ✍️ Write a book report | 3 | $6.75 |
+| Activity | Mills Bucks | Value | Limit |
+|---|--:|--:|--:|
+| 📖 Read a short storybook | 1 | $2.25 | 2 / day |
+| 🗣️ Read aloud 20 minutes | 1 | $2.25 | 2 / day |
+| 📗 Read a chapter book chapter | 1.5 | $3.38 | 3 / day |
+| 🏁 Finish a chapter book | 5 | $11.25 | 1 / day |
+| ✍️ Write a book report | 3 | $6.75 | 1 / day |
 
 #### 🎓 School
 
-| Activity | Mills Bucks | Value |
-|---|--:|--:|
-| 🅰️ A on an assignment | 1.5 | $3.38 |
-| 🅱️ B on an assignment | 0.75 | $1.69 |
-| 📝 A on a test | 4 | $9.00 |
-| 📄 B on a test | 2 | $4.50 |
-| ✅ Homework all week, no nagging | 3 | $6.75 |
-| ✏️ Study/math practice 20 min | 1 | $2.25 |
-| 🌟 A on report card (per subject) | 10 | $22.50 |
-| 📅 Perfect attendance (term) | 8 | $18.00 |
+| Activity | Mills Bucks | Value | Limit |
+|---|--:|--:|--:|
+| 🅰️ A on an assignment | 1.5 | $3.38 | 4 / day |
+| 🅱️ B on an assignment | 0.75 | $1.69 | 4 / day |
+| 📝 A on a test | 4 | $9.00 | 2 / day |
+| 📄 B on a test | 2 | $4.50 | 2 / day |
+| ✅ Homework all week, no nagging | 3 | $6.75 | 1 / week |
+| ✏️ Study/math practice 20 min | 1 | $2.25 | 2 / day |
+| 🌟 A on report card (per subject) | 10 | $22.50 | 8 / day |
+| 📅 Perfect attendance (term) | 8 | $18.00 | 1 / week |
 
 #### ⚽ Sports & Activities
 
-| Activity | Mills Bucks | Value |
-|---|--:|--:|
-| 🏃 Attend practice | 0.5 | $1.12 |
-| 🥅 Play a game | 1 | $2.25 |
-| 💪 Win a game | 2 | $4.50 |
-| 🏅 Game ball / team MVP | 10 | $22.50 |
-| 🥈 Win a tournament | 25 | $56.25 |
-| 🏆 Win a championship | 100 | $225.00 |
+| Activity | Mills Bucks | Value | Limit |
+|---|--:|--:|--:|
+| 🏃 Attend practice | 0.5 | $1.12 | 2 / day |
+| 🥅 Play a game | 1 | $2.25 | 3 / day |
+| 💪 Win a game | 2 | $4.50 | 3 / day |
+| 🏅 Game ball / team MVP | 10 | $22.50 | 1 / day |
+| 🥈 Win a tournament | 25 | $56.25 | 1 / day |
+| 🏆 Win a championship | 100 | $225.00 | 1 / day |
 
 #### 🏡 Home & Character
 
-| Activity | Mills Bucks | Value |
-|---|--:|--:|
-| 🧹 Chores all week, no reminders | 2 | $4.50 |
-| 🛏️ Room clean all week | 1.5 | $3.38 |
-| 🤝 Helped without being asked | 1 | $2.25 |
-| ❤️ Caught being kind | 1 | $2.25 |
+| Activity | Mills Bucks | Value | Limit |
+|---|--:|--:|--:|
+| 🧹 Chores all week, no reminders | 2 | $4.50 | 1 / week |
+| 🛏️ Room clean all week | 1.5 | $3.38 | 1 / week |
+| 🤝 Helped without being asked | 1 | $2.25 | 3 / day |
+| ❤️ Caught being kind | 1 | $2.25 | 3 / day |
 
 ### Spending
 
@@ -171,13 +172,39 @@ else is extrapolated from those and is meant to be retuned.
 | 🧸 Small toy (~$20) | 9 | $20.25 |
 | 🎁 Big toy / game (~$50) | 22 | $49.50 |
 | 🌞 Day out, kid's choice | 30 | $67.50 |
+
+### Daily and weekly limits
+
+Every earning rule carries a limit: how many times it can be logged per day, or
+per week for the four rules whose own wording is weekly ("Chores all week").
+Without them one rule could be repeated all evening — five short storybooks paid
+more than an A on a test, which made the cheapest action the best-paid one.
+
+The limits are **advisory, not enforced**. Going over is allowed; the app warns,
+relabels the button "Add over limit", and logs it. That is deliberate: the parent
+holds the phone, real exceptions happen, and a hard block would just push them
+into a Custom entry, which pays the same money with less of a record.
+
+Quantity counts, not taps. Logging 2x at once uses two of the allowance.
+
+Limits are per kid, and editable per rule in Settings -> Reward catalog; leave
+the limit blank for no cap. Weeks run Monday to Sunday. There is no per-term
+period, so the two term-scale rules (perfect attendance, report card) are capped
+weekly and daily respectively and otherwise rely on your judgement.
+
 ### A note on the economics
 
 At $2.25 a Mills Buck, the weekly-habit rules (chores 2, homework 3, room 1.5)
 total about **$15/week, ~$60/month** before any test grades or reading. Report
 cards add $22.50 per A. A championship is $225.
 
-That is a real budget, and it is the one part of this I would push back on: the
+The six rules a kid can trigger at will, if he maxes every one of them in a
+single day, now cap out at **$37.12/day** — and that is a day with two
+storybooks, two read-alouds, three chapters, study practice, three unprompted
+helps and three acts of kindness in it. Before the limits there was no ceiling
+at all.
+
+That is still a real budget, and it is the one part of this worth watching: the
 catalog as written is generous enough that a good month could cost more than you
 intend. If that is not what you want, the lever is the rate, not the rules —
 dropping to $1.00 per Mills Buck keeps every relative value intact (a test is
@@ -209,7 +236,7 @@ docs/                        screenshots from the test run
 ## Running the checks
 
 ```sh
-node tools/test_web.mjs           # web app, 47 assertions, needs Chromium
+node tools/test_web.mjs           # web app, 71 assertions, needs Chromium
 python3 tools/validate_pbxproj.py # Xcode project integrity
 ```
 

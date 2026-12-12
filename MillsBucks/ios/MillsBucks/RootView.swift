@@ -120,6 +120,21 @@ struct RuleRow: View {
     let rule: Rule
     let kind: EntryKind
 
+    private var capUse: CapUse? {
+        kind == .earn ? store.capUse(for: rule) : nil
+    }
+
+    private var atLimit: Bool { capUse?.isAtLimit == true }
+
+    /// "$2.25", or "$2.25 · 2 of 3 left today" once the rule has a cap.
+    private var subtitle: String {
+        let money = Format.usd(rule.amount, rate: store.rate)
+        guard let use = capUse else { return money }
+        return use.isAtLimit
+            ? "\(money) · limit reached \(use.label)"
+            : "\(money) · \(use.left) of \(use.limit) left \(use.label)"
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Text(rule.emoji).font(.title2).frame(width: 32)
@@ -128,15 +143,17 @@ struct RuleRow: View {
                     .font(.body.weight(.medium))
                     .foregroundStyle(Color.primary)
                     .lineLimit(1)
-                Text(Format.usd(rule.amount, rate: store.rate))
+                Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(atLimit ? Color.orange : Color.secondary)
+                    .lineLimit(1)
             }
             Spacer(minLength: 8)
             Text(Format.signedMB(rule.amount, kind: kind))
                 .font(.system(.subheadline, design: .rounded).weight(.bold).monospacedDigit())
                 .foregroundStyle(kind == .earn ? Color.accentColor : Color.orange)
         }
+        .opacity(atLimit ? 0.55 : 1)
         .contentShape(Rectangle())
     }
 }
