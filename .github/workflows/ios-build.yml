@@ -3,11 +3,16 @@
 # no certificate and no device.
 name: iOS build
 
+# Both events fire for a commit on a branch that has a PR open, so they are
+# grouped by the commit itself and the earlier run is cancelled. Limiting the
+# push trigger to main instead left work-branch commits unbuilt whenever no PR
+# was open, which is exactly when a compile break goes unnoticed.
+concurrency:
+  group: ios-build-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
 on:
-  # Branch pushes are covered by the pull_request event, so pushes are limited to
-  # the default branch — otherwise every commit on an open PR builds twice.
   push:
-    branches: [main]
     paths:
       - "MillsBucks/ios/**"
       - ".github/workflows/ios-build.yml"
