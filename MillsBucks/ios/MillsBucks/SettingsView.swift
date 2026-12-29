@@ -78,6 +78,14 @@ struct SettingsView: View {
                     Button { importing = true } label: {
                         Label("Import backup", systemImage: "square.and.arrow.down")
                     }
+                    ForEach(store.damagedCopies, id: \.self) { copy in
+                        ShareLink(item: copy) {
+                            Label("Share history that could not be read", systemImage: "exclamationmark.triangle")
+                        }
+                        .swipeActions {
+                            Button("Delete", role: .destructive) { store.deleteDamagedCopy(copy) }
+                        }
+                    }
                 } header: {
                     Text("Data")
                 } footer: {
@@ -103,7 +111,7 @@ struct SettingsView: View {
                     try store.importJSON(try Data(contentsOf: url))
                     rateText = Format.mb(store.rate)
                 } catch {
-                    importError = "That file could not be read as a Mills Bucks backup."
+                    importError = "That file could not be read as a Mills Bucks backup. Nothing was changed."
                 }
             }
             .alert("Import failed", isPresented: Binding(

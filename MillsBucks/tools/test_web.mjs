@@ -32,6 +32,8 @@ const ctx = await browser.newContext({ ...devices["iPhone 13"], isMobile: true, 
 const page = await ctx.newPage();
 const errors = [];
 page.on("pageerror", e => errors.push("pageerror: " + e.message));
+// claude.ai's viewer ignores native dialogs, so opening one anywhere is a bug
+page.on("dialog", d => { errors.push("native dialog: " + d.message()); d.dismiss(); });
 const FONT_HOST = /fonts\.(googleapis|gstatic)\.com/;
 let fontBlocked = false;
 page.on("requestfailed", r => { if (FONT_HOST.test(r.url())) fontBlocked = true; });
@@ -189,8 +191,11 @@ check("export carries every entry", parsed.entries.length, 6);
 check("export carries both kids", parsed.kids.length, 2);
 check("export filename is dated", /^mills-bucks-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename()), "true");
 
-page.once("dialog", d => d.accept());          // "erase every kid, entry and rule?"
 await page.click('[data-act="reset"]');
+await page.click("#cno");
+check("cancelling an erase keeps everything", await bal(), "91");
+await page.click('[data-act="reset"]');
+await page.click("#cyes");
 await page.waitForTimeout(250);
 check("erase returns to zero", await bal(), "0");
 check("erase clears the ledger", await page.evaluate(() => JSON.parse(localStorage.getItem("millsbucks.v1")).entries.length), 0);
@@ -200,8 +205,10 @@ await goTab("settings");
 await page.click('[data-act="import"]');
 await page.waitForSelector(".sheet.on");
 await page.fill("#pastebkp", backup);
-page.once("dialog", d => d.accept());          // "replace everything with the backup?"
 await page.click("#restorebkp");
+check("restore says what it will replace", await page.locator(".sheet .sub").innerText(),
+  "The backup has 6 entries for 2 kids. It replaces the 0 entries on this device now.");
+await page.click("#cyes");
 await sheetGone();
 check("restore brings the balance back", await bal(), "91");
 check("restore brings the ledger back", await page.evaluate(() => JSON.parse(localStorage.getItem("millsbucks.v1")).entries.length), 6);
@@ -213,11 +220,9 @@ await goTab("settings");
 await page.click('[data-act="import"]');
 await page.waitForSelector(".sheet.on");
 await page.fill("#pastebkp", '{"nope":true}');
-let alerted = "";
-page.once("dialog", d => { alerted = d.message(); d.accept(); });
 await page.click("#restorebkp");
 await page.waitForTimeout(250);
-check("non-backup JSON is rejected", /not a Mills Bucks backup/.test(alerted), "true");
+check("non-backup JSON is rejected in the page", await page.locator("#imperr").innerText(), "That is not a Mills Bucks backup. Nothing was changed.");
 check("ledger untouched after a bad import", await bal(), "91");
 await page.click('[data-act="closesheet"]');
 await sheetGone();
@@ -361,6 +366,114 @@ check("a zero-times cap is discarded", await cp.evaluate(() =>
   !JSON.parse(localStorage.getItem("millsbucks.v1")).earnRules.find(r => r.id === "r_chapter").cap), "true");
 
 await capCtx.close();
+
+// ---- each of these runs in its own profile, side by side ----
+const fixture = n => fs.readFileSync(path.join(here, "fixtures", n + ".json"), "utf8");
+const KEY = "millsbucks.v1";
+async function profile(run, opts = {}) {
+  const c = await browser.newContext({ ...devices["iPhone 13"], serviceWorkers: "block", ...opts });
+  await c.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  const p = await c.newPage();
+  p.on("pageerror", e => errors.push("pageerror: " + e.message));
+  p.on("dialog", d => { errors.push("native dialog: " + d.message()); d.dismiss(); });
+  const t = {
+    p, tab: id => p.click(`[data-act="tab"][data-id="${id}"]`),
+    bal: () => p.locator("#bal .num").innerText(),
+    sub: id => p.locator(`[data-act="earn"][data-id="${id}"] .s`).innerText(),
+    stored: () => p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY),
+    closed: () => p.waitForFunction(() => !document.getElementById("sheet").classList.contains("on")),
+    async log(id) { await p.click(`[data-act="earn"][data-id="${id}"]`); await p.click("#confirm"); await t.closed(); },
+    async paste(text) { await t.tab("settings"); await p.click('[data-act="import"]'); await p.fill("#pastebkp", text); await p.click("#restorebkp"); }
+  };
+  try { await run(t); } finally { await c.close(); }
+}
+
+console.log("\n-- damaged data, odd backups, midnight, removing a kid --");
+await Promise.all([
+  profile(async t => {
+    await t.p.goto(URL_); await t.tab("earn"); await t.log("s_championship");
+    const cut = await t.p.evaluate(k => { const r = localStorage.getItem(k).slice(0, -1); localStorage.setItem(k, r); return r; }, KEY);
+    await t.p.reload();
+    const kept = () => t.p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("millsbucks.damaged.")).map(k => localStorage.getItem(k)));
+    check("damaged history is kept exactly", (await kept())[0] === cut, "true");
+    check("damaged history is announced on Home", await t.p.locator("#damaged").count(), 1);
+    await t.p.click('#damaged [data-act="damaged"]');
+    check("the kept copy can be read in the app", (await t.p.inputValue("#dmg")) === cut, "true");
+    await t.p.click("#deldmg"); await t.p.click("#cyes"); await t.closed();
+    check("the kept copy can be deleted", (await kept()).length, 0);
+    check("the notice goes with it", await t.p.locator("#damaged").count(), 0);
+  }),
+  profile(async t => {
+    await t.p.goto(URL_);
+    // no room for a second copy: the only one must not be overwritten
+    await t.p.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k.startsWith("millsbucks.damaged.")) throw new Error("quota"); return set.call(this, k, v); };
+    });
+    await t.p.evaluate(k => localStorage.setItem(k, '{"kids":[tru'), KEY);
+    await t.p.reload(); await t.tab("earn"); await t.log("r_story");
+    check("history that cannot be copied is left alone", await t.p.evaluate(k => localStorage.getItem(k), KEY), '{"kids":[tru');
+    await t.paste(fixture("web-backup")); await t.p.click("#cyes"); await t.closed();
+    check("a restore starts saving again", (await t.stored()).entries.length, 3);
+  }),
+  profile(async t => {
+    await t.p.goto(URL_); await t.tab("earn"); await t.log("s_championship");
+    for (const [name, text] of [
+      ["no kids", '{"kids":[],"entries":[]}'], ["a null kid", '{"kids":[null],"entries":[]}'],
+      ["entries for nobody", '{"kids":[{"id":"a"}],"entries":[{"kid":"z","ts":1,"kind":"earn","amount":5}]}'], ["half a file", fixture("web-backup").slice(0, 300)]
+    ]) {
+      await t.paste(text);
+      check("refused: " + name, /Nothing was changed/.test(await t.p.locator("#imperr").innerText()), "true");
+      await t.p.click('[data-act="closesheet"]'); await t.closed();
+    }
+    check("refused backups change nothing", await t.bal(), "100");
+    const mixed = JSON.parse(fixture("web-backup"));
+    mixed.entries[0].amount = "8"; mixed.entries.push({ kid: "k3x9ab12cd34", ts: 1, kind: "earn", amount: "lots" });
+    await t.paste(JSON.stringify(mixed));
+    check("unreadable items are declared before replacing", /1 item in it cannot be read/.test(await t.p.locator(".sheet .sub").innerText()), "true");
+    await t.p.click("#cno");
+    check("Cancel returns to the pasted text", (await t.p.inputValue("#pastebkp")).length > 100, "true");
+    await t.p.click("#restorebkp"); await t.p.click("#cyes"); await t.closed();
+    check("text amounts add up as numbers", await t.bal(), "6");
+  }),
+  profile(async t => {
+    await t.p.goto(URL_); await t.paste(fixture("ios-backup")); await t.p.click("#cyes"); await t.closed();
+    check("an iOS backup restores its balance", await t.bal(), "6");
+    const s = await t.stored();
+    check("an iOS backup keeps dates, quantity and limits",
+      [new Date(s.entries[0].ts).toISOString(), s.entries[0].qty, s.earnRules[0].cap.times, s.earnRules[0].category].join(), "2026-12-01T18:30:00.000Z,2,2,academics");
+    await t.p.click('[data-act="kid"] >> nth=1');
+    check("an iOS backup keeps the second kid", await t.bal(), "1.5");
+  }),
+  profile(async t => {
+    const evil = JSON.parse(fixture("web-backup")), x = '"><img src=x onerror=window.PWNED=1>';
+    evil.kids[0].id = evil.activeKid = evil.entries[0].kid = evil.entries[1].kid = x;
+    evil.earnRules[0].id = evil.entries[0].id = evil.categories[0].id = evil.categories[0].emoji = evil.earnRules[0].category = x;
+    await t.p.goto(URL_); await t.paste(JSON.stringify(evil)); await t.p.click("#cyes"); await t.closed();
+    for (const id of ["home", "earn", "spend", "history", "settings"]) await t.tab(id);
+    await t.p.click('[data-act="editrules"][data-id="earn"]'); await t.p.click('.sheet [data-act="editrule"] >> nth=0');
+    await t.p.waitForTimeout(200);
+    check("markup in a backup does not run", await t.p.evaluate(() => !window.PWNED), "true");
+    check("a renamed id still matches its entries", await t.bal(), "6");
+  }),
+  profile(async t => {
+    await t.p.clock.install({ time: new Date("2026-12-28T20:00:00") });
+    await t.p.goto(URL_); await t.tab("earn"); await t.log("r_story"); await t.log("r_story");
+    check("limit reached in the evening", await t.sub("r_story"), "$2.25 \u00b7 limit reached today");
+    await t.p.click('[data-act="earn"][data-id="r_story"]');
+    await t.p.clock.fastForward("12:00:00");
+    check("the list resets overnight without a tap", await t.sub("r_story"), "$2.25 \u00b7 2 of 2 left today");
+    check("a sheet left open resets too", await t.p.locator("#confirm").innerText(), "Add");
+  }),
+  profile(async t => {
+    await t.p.goto(URL_); await t.paste(fixture("web-backup")); await t.p.click("#cyes"); await t.closed();
+    await t.p.click('[data-act="editkid"] >> nth=1'); await t.p.click("#kdel");
+    check("removing a kid says what goes", await t.p.locator(".sheet .sub").innerText(), "This also deletes Ben\u2019s 1 entry. It cannot be undone.");
+    await t.p.click("#cyes"); await t.closed();
+    const s = await t.stored();
+    check("removing a kid removes only theirs", s.kids.length + "," + s.entries.length, "1,2");
+  })
+]);
 
 check("no JS errors", errors.length ? errors.join(" | ") : 0, 0);
 if (fontBlocked) console.log("  note: fonts.googleapis.com unreachable in this sandbox; rendered with fallback stack");

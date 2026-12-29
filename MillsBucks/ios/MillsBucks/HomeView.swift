@@ -15,6 +15,8 @@ struct HomeView: View {
                         .listRowBackground(Color.clear)
                 }
 
+                DamagedDataNotice()
+
                 Section("Quick add") {
                     ForEach(store.mostUsedEarnRules()) { rule in
                         Button { target = LogTarget(rule: rule, kind: .earn) } label: {

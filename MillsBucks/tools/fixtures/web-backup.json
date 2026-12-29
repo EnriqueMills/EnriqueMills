@@ -1,0 +1,81 @@
+{
+  "v": 2,
+  "rate": 2.25,
+  "kids": [
+    {
+      "id": "k3x9ab12cd34",
+      "name": "Ada",
+      "emoji": "⭐"
+    },
+    {
+      "id": "q7m2zz98yy10",
+      "name": "Ben",
+      "emoji": "🚀"
+    }
+  ],
+  "activeKid": "k3x9ab12cd34",
+  "entries": [
+    {
+      "id": "e1aaaaaaaaaa",
+      "kid": "k3x9ab12cd34",
+      "ts": 1796149800000,
+      "kind": "earn",
+      "title": "A on a test",
+      "amount": 8,
+      "emoji": "📝",
+      "note": "math",
+      "ruleId": "a_test_a",
+      "qty": 2
+    },
+    {
+      "id": "e2bbbbbbbbbb",
+      "kid": "k3x9ab12cd34",
+      "ts": 1796236200000,
+      "kind": "spend",
+      "title": "Pick dinner",
+      "amount": 2,
+      "emoji": "🍕",
+      "note": "",
+      "ruleId": "p_dinner",
+      "qty": 1
+    },
+    {
+      "id": "e3cccccccccc",
+      "kid": "q7m2zz98yy10",
+      "ts": 1796238000000,
+      "kind": "earn",
+      "title": "Bonus",
+      "amount": 1.5,
+      "emoji": "⭐",
+      "note": ""
+    }
+  ],
+  "earnRules": [
+    {
+      "id": "a_test_a",
+      "title": "A on a test",
+      "amount": 4,
+      "category": "academics",
+      "emoji": "📝",
+      "cap": {
+        "times": 2,
+        "per": "day"
+      }
+    }
+  ],
+  "spendRules": [
+    {
+      "id": "p_dinner",
+      "title": "Pick dinner",
+      "amount": 2,
+      "emoji": "🍕"
+    }
+  ],
+  "categories": [
+    {
+      "id": "academics",
+      "name": "School",
+      "emoji": "🎓"
+    }
+  ]
+}

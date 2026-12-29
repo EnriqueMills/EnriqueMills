@@ -15,10 +15,14 @@ on:
   push:
     paths:
       - "MillsBucks/ios/**"
+      - "MillsBucks/tools/store_checks/**"
+      - "MillsBucks/tools/fixtures/**"
       - ".github/workflows/ios-build.yml"
   pull_request:
     paths:
       - "MillsBucks/ios/**"
+      - "MillsBucks/tools/store_checks/**"
+      - "MillsBucks/tools/fixtures/**"
       - ".github/workflows/ios-build.yml"
   workflow_dispatch:
 
@@ -37,6 +41,13 @@ jobs:
 
       - name: Validate the generated project file
         run: python3 MillsBucks/tools/validate_pbxproj.py
+
+      - name: Run the storage checks
+        working-directory: MillsBucks
+        run: |
+          swiftc ios/MillsBucks/{Models,Catalog,Backup,Store}.swift \
+            tools/store_checks/main.swift -o "$RUNNER_TEMP/store_checks"
+          "$RUNNER_TEMP/store_checks" tools/fixtures
 
       - name: Build
         run: |

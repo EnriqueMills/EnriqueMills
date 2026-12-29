@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Derive the Artifact-hosted build from web/index.html.
 
-The Artifact host wraps page content in its own <!doctype>/<head>/<body>, so the
-published file must contain content only. It also serves a single page, so the
-manifest, the apple-touch-icon and the service worker have nothing to point at
-and are dropped. Everything else — markup, styles, logic, localStorage — is the
-same file the repo ships.
+The host takes one complete HTML document and serves nothing beside it, so the
+manifest, the icons and the service worker have nothing to point at and are
+dropped. Everything else — markup, styles, logic, localStorage — is the same
+file the repo ships.
 
     python3 tools/build_artifact.py [outfile]
 """
@@ -18,33 +17,33 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "web" / "index.html"
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "artifact.html"
 
+# what the host's gallery search reads; it describes the page, never saved data
+SEARCH = ("A reward tracker for kids, like a chore chart or allowance ledger. A parent logs Mills Bucks earned "
+          "for reading, school, sports and helping at home, spends them on rewards, and sees the balance in "
+          "dollars. Each way of earning has a daily or weekly limit. Banknote greens, one large balance figure, "
+          "and tabs for Home, Earn, Spend, History and Settings.")
+
 html = io.open(SRC, encoding="utf-8").read()
 
 
-def grab(pattern, required=True):
-    m = re.search(pattern, html, re.S)
-    if not m and required:
-        raise SystemExit(f"could not find {pattern!r} in {SRC}")
-    return m.group(0) if m else ""
+def cut(pattern, replacement="", expect=1):
+    """Replace exactly `expect` matches, so a change in the source cannot slip through."""
+    global html
+    html, n = re.subn(pattern, lambda _: replacement, html, flags=re.S)
+    if n != expect:
+        raise SystemExit(f"expected {expect} of {pattern!r} in {SRC}, found {n}")
 
 
-title = grab(r"<title>.*?</title>")
-fonts = "\n".join(re.findall(r'<link rel="(?:preconnect|stylesheet)"[^>]*>', html))
-style = grab(r"<style>.*?</style>")
-body = grab(r"<body>(.*)</body>").removeprefix("<body>").removesuffix("</body>").strip()
+cut(r'<link rel="(?:manifest|apple-touch-icon|icon)"[^>]*>\n', expect=3)
+cut(r'if\("serviceWorker" in navigator\)\{.*?\n\}\n')
+cut(r"</title>\n", f'</title>\n<meta name="claude:search" content="{SEARCH}">\n')
 
-# single hosted page: nothing for the service worker to register or cache
-body, n = re.subn(
-    r'if\("serviceWorker" in navigator\)\{.*?\n\}\n', "", body, count=1, flags=re.S)
-if n != 1:
-    raise SystemExit("service-worker registration block not found; check web/index.html")
+if not html.startswith("<!doctype html>") or not html.rstrip().endswith("</html>"):
+    raise SystemExit("the build is not a complete HTML document")
+for word in ('rel="manifest"', "icons/icon-", "serviceWorker"):
+    if word in html:
+        raise SystemExit(f"artifact build still contains {word!r}")
 
-parts = [title, fonts, style, "", body, ""]
 OUT.parent.mkdir(parents=True, exist_ok=True)
-io.open(OUT, "w", encoding="utf-8").write("\n".join(parts))
-
-for tag in ("<!doctype", "<html", "<head", "<body", "rel=\"manifest\"", "apple-touch-icon", "serviceWorker"):
-    if tag.lower() in io.open(OUT, encoding="utf-8").read().lower():
-        raise SystemExit(f"artifact build still contains {tag!r}")
-
+io.open(OUT, "w", encoding="utf-8").write(html)
 print(f"wrote {OUT} ({OUT.stat().st_size} bytes)")

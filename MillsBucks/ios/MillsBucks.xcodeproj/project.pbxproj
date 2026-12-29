@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		94C13F563648968C7F5A18F7 /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 397BFEF08EFF8297C76D1BE0 /* Backup.swift */; };
 		8CAE3551BB75B8BF503601EE /* BackupDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06BC131001A40C8595C991C4 /* BackupDocument.swift */; };
 		CBF645DEE10CC4F222EFE745 /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADAFA78C729316990DA26922 /* Catalog.swift */; };
 		E1DA15874F58799A45D6AD6D /* EarnView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BD347EB97798F5F9B75ABCA /* EarnView.swift */; };
@@ -24,6 +25,7 @@
 
 /* Begin PBXFileReference section */
 		F5BF48AA40CAD7891EB709FC /* MillsBucks.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MillsBucks.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		397BFEF08EFF8297C76D1BE0 /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		06BC131001A40C8595C991C4 /* BackupDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupDocument.swift; sourceTree = "<group>"; };
 		ADAFA78C729316990DA26922 /* Catalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Catalog.swift; sourceTree = "<group>"; };
 		7BD347EB97798F5F9B75ABCA /* EarnView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EarnView.swift; sourceTree = "<group>"; };
@@ -65,6 +67,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				94C13F563648968C7F5A18F7 /* Backup.swift in Sources */,
 				8CAE3551BB75B8BF503601EE /* BackupDocument.swift in Sources */,
 				CBF645DEE10CC4F222EFE745 /* Catalog.swift in Sources */,
 				E1DA15874F58799A45D6AD6D /* EarnView.swift in Sources */,
@@ -94,6 +97,7 @@
 		42006AB264CF2AB66A8087C0 /* MillsBucks */ = {
 			isa = PBXGroup;
 			children = (
+				397BFEF08EFF8297C76D1BE0 /* Backup.swift */,
 				06BC131001A40C8595C991C4 /* BackupDocument.swift */,
 				ADAFA78C729316990DA26922 /* Catalog.swift */,
 				7BD347EB97798F5F9B75ABCA /* EarnView.swift */,
