@@ -53,7 +53,21 @@ do {
     check("the copy can be deleted", store.damagedCopies.isEmpty)
 }
 do {
-    // a folder where the file should be: it can be neither read nor replaced by a copy of itself
+    // one of two entries belongs to nobody: the good one loads, and the file is still kept
+    let file = freshFile()
+    let kid = UUID().uuidString, nobody = UUID().uuidString
+    func entry(_ id: String) -> String {
+        #"{"id":"\#(UUID().uuidString)","kidID":"\#(id)","date":0,"kind":"earn","title":"t","amount":5,"emoji":"e","note":""}"#
+    }
+    let partly = #"{"version":2,"rate":2.25,"kids":[{"id":"\#(kid)","name":"A","emoji":"e"}],"activeKidID":"\#(kid)","entries":[\#(entry(kid)),\#(entry(nobody))],"earnRules":[],"spendRules":[],"categories":[]}"#
+    try! Data(partly.utf8).write(to: file)
+    let store = Store(fileURL: file)
+    check("partly damaged: what can be read is shown", store.balance == 5, store.balance)
+    check("partly damaged: an exact copy is kept", store.damagedCopies.count == 1
+          && (try? Data(contentsOf: store.damagedCopies[0])) == Data(partly.utf8))
+}
+do {
+    // a folder that cannot be written to: there is nowhere to put a copy
     let file = freshFile()
     let folder = file.deletingLastPathComponent()
     try! Data("{".utf8).write(to: file)
@@ -78,8 +92,13 @@ do {
         check("refused: " + name, refused && store.balance == 100, store.balance)
     }
 
+    let mixed = String(decoding: fixture("web-backup"), as: UTF8.self)
+        .replacingOccurrences(of: #""kid": "q7m2zz98yy10""#, with: #""kid": "nobody""#)
+    check("entries left out of a restore are counted", (try? store.importJSON(Data(mixed.utf8))) == 1 && store.data.entries.count == 2,
+          store.data.entries.count)
+
     for name in ["ios-backup", "web-backup"] {
-        try! store.importJSON(fixture(name))
+        check(name + ": nothing left out", (try? store.importJSON(fixture(name))) == 0)
         let first = store.data.entries[0]
         check(name + ": balance", store.balance == 6, store.balance)
         check(name + ": second kid", store.balance(for: store.kids[1]) == 1.5)

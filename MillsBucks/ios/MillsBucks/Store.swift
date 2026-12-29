@@ -38,8 +38,9 @@ final class Store: ObservableObject {
         today = Calendar.current.startOfDay(for: now())
 
         let saved = (try? Data(contentsOf: resolved)).flatMap { try? Backup.read($0) }
-        data = saved ?? Catalog.starterData()
-        if saved == nil && FileManager.default.fileExists(atPath: resolved.path) {
+        data = saved?.data ?? Catalog.starterData()
+        let readWhole = saved?.dropped == 0
+        if !readWhole && FileManager.default.fileExists(atPath: resolved.path) {
             keepDamagedFile()
         }
         damagedCopies = findDamagedCopies()
@@ -238,12 +239,16 @@ final class Store: ObservableObject {
     }
 
     /// Replaces everything with a backup from this app or the web app. Throws,
-    /// changing nothing, when the backup cannot be used.
-    func importJSON(_ raw: Data) throws {
-        data = try Backup.read(raw)
+    /// changing nothing, when the backup cannot be used. Returns how many of its
+    /// entries could not be read and were left out.
+    @discardableResult
+    func importJSON(_ raw: Data) throws -> Int {
+        let backup = try Backup.read(raw)
+        data = backup.data
         canSave = true
         repair()
         save()
+        return backup.dropped
     }
 
     // MARK: - Damaged data
