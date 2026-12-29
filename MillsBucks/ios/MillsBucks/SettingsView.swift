@@ -243,6 +243,8 @@ struct RuleEditor: View {
     @State private var amountText = ""
     @State private var emoji = ""
     @State private var categoryID: String = ""
+    @State private var capText = ""
+    @State private var capPeriod: CapPeriod = .day
 
     private var amount: Double? {
         guard let v = Double(amountText.replacingOccurrences(of: ",", with: ".")), v > 0, v.isFinite else { return nil }
@@ -266,6 +268,27 @@ struct RuleEditor: View {
                             }
                         }
                         .labelsHidden()
+                    }
+                    Section {
+                        HStack {
+                            Text("At most")
+                            Spacer()
+                            TextField("No limit", text: $capText)
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 80)
+                            Text("times").foregroundStyle(.secondary)
+                        }
+                        Picker("Per", selection: $capPeriod) {
+                            Text("per day").tag(CapPeriod.day)
+                            Text("per week").tag(CapPeriod.week)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    } header: {
+                        Text("Limit")
+                    } footer: {
+                        Text("How many times this can be logged per period. Leave it blank for no limit. Going over is allowed — the app warns and labels it.")
                     }
                 }
                 if let amount = amount {
@@ -295,6 +318,10 @@ struct RuleEditor: View {
                     amountText = Format.mb(rule.amount)
                     emoji = rule.emoji
                     categoryID = rule.categoryID ?? store.data.categories.first?.id ?? ""
+                    if let cap = rule.cap, cap.times > 0 {
+                        capText = String(cap.times)
+                        capPeriod = cap.per
+                    }
                 } else {
                     emoji = kind == .earn ? "⭐️" : "🎁"
                     categoryID = store.data.categories.first?.id ?? ""
@@ -308,11 +335,16 @@ struct RuleEditor: View {
         guard let amount = amount else { return }
         let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
         let trimmedEmoji = emoji.trimmingCharacters(in: .whitespaces)
-        var updated = rule ?? Rule(title: "", amount: amount, emoji: "", categoryID: nil)
+        var updated = rule ?? Rule(title: "", amount: amount, emoji: "", categoryID: nil, cap: nil)
         updated.title = trimmedTitle.isEmpty ? "Untitled" : trimmedTitle
         updated.amount = amount
         updated.emoji = trimmedEmoji.isEmpty ? (kind == .earn ? "⭐️" : "🎁") : trimmedEmoji
         updated.categoryID = kind == .earn ? categoryID : nil
+        if kind == .earn, let times = Int(capText.trimmingCharacters(in: .whitespaces)), times > 0 {
+            updated.cap = RuleCap(times: times, per: capPeriod)
+        } else {
+            updated.cap = nil   // blank, zero or a spend rule means no limit
+        }
         store.upsert(rule: updated, kind: kind)
         dismiss()
     }

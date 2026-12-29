@@ -14,6 +14,15 @@ struct LogSheet: View {
     private var total: Double { (rule.amount * Double(quantity) * 100).rounded() / 100 }
     private var overdrawn: Bool { kind == .spend && total > store.balance }
 
+    private var capUse: CapUse? { kind == .earn ? store.capUse(for: rule) : nil }
+
+    /// True when logging this quantity would take the rule past its cap. The
+    /// app still allows it; the button says so.
+    private var overCap: Bool {
+        guard let use = capUse else { return false }
+        return quantity > use.left
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -25,6 +34,11 @@ struct LogSheet: View {
                             Text("\(Format.mb(rule.amount)) MB · \(Format.usd(rule.amount, rate: store.rate)) each")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
+                            if let use = capUse {
+                                Text("\(use.used) of \(use.limit) used \(use.label)")
+                                    .font(.caption)
+                                    .foregroundStyle(use.isAtLimit ? Color.orange : Color.secondary)
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -57,6 +71,12 @@ struct LogSheet: View {
                         Text("That is more than the current balance of \(Format.mb(store.balance)) MB. You can still log it — the balance will go negative.")
                             .foregroundStyle(.orange)
                     }
+                    if let use = capUse, overCap {
+                        Text(use.isAtLimit
+                             ? "Already at the limit of \(use.limit) \(use.label). Logging this goes over the limit."
+                             : "Only \(use.left) of \(use.limit) left \(use.label). Logging this goes over the limit.")
+                            .foregroundStyle(.orange)
+                    }
                 }
             }
             .navigationTitle(kind == .earn ? "Add Mills Bucks" : "Spend Mills Bucks")
@@ -66,10 +86,10 @@ struct LogSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(kind == .earn ? "Add" : "Spend") {
+                    Button(confirmTitle) {
                         store.add(kind: kind, title: rule.title, amount: total,
                                   emoji: rule.emoji, note: note.trimmingCharacters(in: .whitespaces),
-                                  ruleID: rule.id)
+                                  ruleID: rule.id, qty: quantity)
                         dismiss()
                     }
                     .fontWeight(.semibold)
@@ -77,6 +97,11 @@ struct LogSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private var confirmTitle: String {
+        if kind == .spend { return "Spend" }
+        return overCap ? "Add over limit" : "Add"
     }
 }
 

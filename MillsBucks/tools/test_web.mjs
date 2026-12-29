@@ -60,7 +60,7 @@ console.log("\n-- earn: storybook = 1 MB --");
 await goTab("earn");
 await page.click('[data-act="earn"][data-id="r_story"]');
 await page.waitForSelector(".sheet.on");
-check("sheet shows per-unit value", await page.locator(".sheet .sub").innerText(), "1 Mills Bucks · $2.25 each");
+check("sheet shows per-unit value and cap", await page.locator(".sheet .sub").innerText(), "1 Mills Bucks · $2.25 each · 2 a day");
 await page.click("#confirm");
 await sheetGone();
 check("balance after storybook", await bal(), "1");
@@ -242,6 +242,125 @@ await dark.screenshot({ path: path.join(here, "..", "docs", "shot-dark.png") });
 const darkBg = await dark.evaluate(() => getComputedStyle(document.body).backgroundColor);
 check("dark theme repaints the body ground", darkBg, "rgb(15, 21, 18)");
 await dark.close();
+
+console.log("\n-- daily caps (own profile, so the ledger above is untouched) --");
+const capCtx = await browser.newContext({ ...devices["iPhone 13"], isMobile: true, hasTouch: true });
+const cp = await capCtx.newPage();
+cp.on("pageerror", e => errors.push("pageerror(caps): " + e.message));
+cp.on("console", m => {
+  if (m.type() !== "error") return;
+  if (fontBlocked && /Failed to load resource/.test(m.text())) return;
+  errors.push("console.error(caps): " + m.text());
+});
+const capBal = () => cp.locator("#bal .num").innerText();
+const capSub = id => cp.locator(`[data-act="earn"][data-id="${id}"] .s`).innerText();
+const capSheetGone = () => cp.waitForFunction(() => !document.getElementById("sheet").classList.contains("on"));
+const capTab = async t => { await cp.click(`[data-act="tab"][data-id="${t}"]`); await cp.waitForTimeout(120); };
+const logOnce = async id => {
+  await cp.click(`[data-act="earn"][data-id="${id}"]`);
+  await cp.waitForSelector(".sheet.on");
+  await cp.click("#confirm");
+  await capSheetGone();
+};
+await cp.goto(URL_, { waitUntil: "networkidle" });
+await capTab("earn");
+
+check("an unused cap shows the full allowance", await capSub("r_story"), "$2.25 \u00b7 2 of 2 left today");
+await logOnce("r_story");
+check("logging one decrements what is left", await capSub("r_story"), "$2.25 \u00b7 1 of 2 left today");
+check("not flagged at-limit yet", await cp.locator('[data-act="earn"][data-id="r_story"].capped').count(), 0);
+
+await cp.click('[data-act="earn"][data-id="r_story"]');
+await cp.waitForSelector(".sheet.on");
+check("sheet reports usage so far", await cp.locator("#capwarn").innerText(), "1 of 2 used today.");
+check("at the cap the button is still plain Add", await cp.locator("#confirm").innerText(), "Add");
+await cp.click("#confirm");
+await capSheetGone();
+check("balance after two storybooks", await capBal(), "2");
+check("reaching the cap changes the row", await capSub("r_story"), "$2.25 \u00b7 limit reached today");
+check("reaching the cap flags the row", await cp.locator('[data-act="earn"][data-id="r_story"].capped').count(), 1);
+
+// let the sheet finish sliding out and drop the toast, then frame the rules
+await cp.evaluate(() => document.getElementById("toast").classList.remove("on"));
+await cp.locator('[data-act="earn"][data-id="r_story"]').scrollIntoViewIfNeeded();
+await cp.waitForTimeout(500);
+await cp.screenshot({ path: path.join(here, "..", "docs", "shot-caps.png") });
+
+console.log("\n-- the cap is advisory, not a block --");
+await cp.click('[data-act="earn"][data-id="r_story"]');
+await cp.waitForSelector(".sheet.on");
+check("going over warns", await cp.locator("#capwarn .warn").count(), 1);
+check("going over relabels the button", await cp.locator("#confirm").innerText(), "Add over limit");
+await cp.click('[data-act="closesheet"]');
+await capSheetGone();
+check("backing out of an override changes nothing", await capBal(), "2");
+await logOnce("r_story");
+check("an override is allowed and does pay", await capBal(), "3");
+
+console.log("\n-- quantity counts against the cap, not taps --");
+await cp.click('[data-act="earn"][data-id="a_practice"]');     // 1 MB, capped 2/day
+await cp.waitForSelector(".sheet.on");
+await cp.click('[data-q="1"]');                                 // qty 2, exactly the cap
+check("qty 2 against a 2/day cap is not an override", await cp.locator("#confirm").innerText(), "Add");
+await cp.click("#confirm");
+await capSheetGone();
+check("balance after one 2x entry", await capBal(), "5");
+check("one 2x entry consumes the whole cap", await capSub("a_practice"), "$2.25 \u00b7 limit reached today");
+
+console.log("\n-- weekly rules are capped by the week --");
+check("a weekly cap says this week", await capSub("h_chores"), "$4.50 \u00b7 1 of 1 left this week");
+await logOnce("h_chores");
+check("weekly cap reached", await capSub("h_chores"), "$4.50 \u00b7 limit reached this week");
+
+console.log("\n-- caps are per kid --");
+await capTab("settings");
+await cp.click('[data-act="addkid"]');
+await cp.waitForSelector(".sheet.on");
+await cp.fill("#kname", "Sam");
+await cp.click("#ksave");
+await capSheetGone();
+await capTab("earn");
+check("a second kid starts with a full allowance", await capSub("r_story"), "$2.25 \u00b7 2 of 2 left today");
+
+console.log("\n-- v1 data is migrated once --");
+await cp.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem("millsbucks.v1"));
+  s.v = 1;
+  s.earnRules.forEach(r => { delete r.cap; });
+  localStorage.setItem("millsbucks.v1", JSON.stringify(s));
+});
+await cp.reload({ waitUntil: "networkidle" });
+const migrated = await cp.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem("millsbucks.v1"));
+  const story = s.earnRules.find(r => r.id === "r_story");
+  return { v: s.v, times: story.cap && story.cap.times, per: story.cap && story.cap.per };
+});
+check("migration stamps the new data version", migrated.v, 2);
+check("migration restores the storybook cap", migrated.times, 2);
+check("migration keeps the period", migrated.per, "day");
+
+await cp.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem("millsbucks.v1"));
+  delete s.earnRules.find(r => r.id === "r_story").cap;   // the user clears it
+  localStorage.setItem("millsbucks.v1", JSON.stringify(s));
+});
+await cp.reload({ waitUntil: "networkidle" });
+check("a cap the user cleared is not re-applied", await cp.evaluate(() =>
+  !JSON.parse(localStorage.getItem("millsbucks.v1")).earnRules.find(r => r.id === "r_story").cap), "true");
+await capTab("earn");
+check("an uncapped rule shows no allowance", await capSub("r_story"), "$2.25");
+
+console.log("\n-- a nonsense cap from a hand-edited backup is dropped --");
+await cp.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem("millsbucks.v1"));
+  s.earnRules.find(r => r.id === "r_chapter").cap = { times: 0, per: "fortnight" };
+  localStorage.setItem("millsbucks.v1", JSON.stringify(s));
+});
+await cp.reload({ waitUntil: "networkidle" });
+check("a zero-times cap is discarded", await cp.evaluate(() =>
+  !JSON.parse(localStorage.getItem("millsbucks.v1")).earnRules.find(r => r.id === "r_chapter").cap), "true");
+
+await capCtx.close();
 
 check("no JS errors", errors.length ? errors.join(" | ") : 0, 0);
 if (fontBlocked) console.log("  note: fonts.googleapis.com unreachable in this sandbox; rendered with fallback stack");

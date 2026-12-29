@@ -92,6 +92,8 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--rule)}
   border-bottom:1px solid var(--rule)}
 .row:last-child{border-bottom:0}
 .row:active{background:var(--panel2)}
+.row.capped .emo,.row.capped .t,.row.capped .amt{opacity:.45}
+.row.capped .s{color:var(--sienna);opacity:.9}
 .row .emo{font-size:21px;width:28px;text-align:center;flex:0 0 auto}
 .row .txt{flex:1 1 auto;min-width:0;display:block}
 .row .t{display:block;font-weight:600;font-size:15.5px;overflow:hidden;
@@ -204,7 +206,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--rule)}
 <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetbody"></div></div>
 <div class="toast" id="toast"><span class="m" id="toastmsg"></span><button id="toastact">Undo</button></div>
 
-<script id="default-catalog" type="application/json">{"rate":2.25,"categories":[{"id":"reading","name":"Reading","emoji":"📚"},{"id":"academics","name":"School","emoji":"🎓"},{"id":"sports","name":"Sports & Activities","emoji":"⚽"},{"id":"home","name":"Home & Character","emoji":"🏡"}],"earnRules":[{"id":"r_story","title":"Read a short storybook","amount":1,"category":"reading","emoji":"📖"},{"id":"r_readaloud","title":"Read aloud 20 minutes","amount":1,"category":"reading","emoji":"🗣️"},{"id":"r_chapter","title":"Read a chapter book chapter","amount":1.5,"category":"reading","emoji":"📗"},{"id":"r_finishbook","title":"Finish a chapter book","amount":5,"category":"reading","emoji":"🏁"},{"id":"r_bookreport","title":"Write a book report","amount":3,"category":"reading","emoji":"✍️"},{"id":"a_assign_a","title":"A on an assignment","amount":1.5,"category":"academics","emoji":"🅰️"},{"id":"a_assign_b","title":"B on an assignment","amount":0.75,"category":"academics","emoji":"🅱️"},{"id":"a_test_a","title":"A on a test","amount":4,"category":"academics","emoji":"📝"},{"id":"a_test_b","title":"B on a test","amount":2,"category":"academics","emoji":"📄"},{"id":"a_homework","title":"Homework all week, no nagging","amount":3,"category":"academics","emoji":"✅"},{"id":"a_practice","title":"Study/math practice 20 min","amount":1,"category":"academics","emoji":"✏️"},{"id":"a_report_a","title":"A on report card (per subject)","amount":10,"category":"academics","emoji":"🌟"},{"id":"a_attendance","title":"Perfect attendance (term)","amount":8,"category":"academics","emoji":"📅"},{"id":"s_practice","title":"Attend practice","amount":0.5,"category":"sports","emoji":"🏃"},{"id":"s_game","title":"Play a game","amount":1,"category":"sports","emoji":"🥅"},{"id":"s_win","title":"Win a game","amount":2,"category":"sports","emoji":"💪"},{"id":"s_mvp","title":"Game ball / team MVP","amount":10,"category":"sports","emoji":"🏅"},{"id":"s_tournament","title":"Win a tournament","amount":25,"category":"sports","emoji":"🥈"},{"id":"s_championship","title":"Win a championship","amount":100,"category":"sports","emoji":"🏆"},{"id":"h_chores","title":"Chores all week, no reminders","amount":2,"category":"home","emoji":"🧹"},{"id":"h_room","title":"Room clean all week","amount":1.5,"category":"home","emoji":"🛏️"},{"id":"h_helping","title":"Helped without being asked","amount":1,"category":"home","emoji":"🤝"},{"id":"h_kindness","title":"Caught being kind","amount":1,"category":"home","emoji":"❤️"}],"spendRules":[{"id":"p_cash1","title":"Cash out 1 Mills Buck","amount":1,"emoji":"💵"},{"id":"p_cash5","title":"Cash out 5 Mills Bucks","amount":5,"emoji":"💰"},{"id":"p_screen30","title":"30 min extra screen time","amount":1,"emoji":"📱"},{"id":"p_screen60","title":"1 hour extra screen time","amount":2,"emoji":"🎮"},{"id":"p_dinner","title":"Pick dinner","amount":2,"emoji":"🍕"},{"id":"p_movie","title":"Pick movie night","amount":2,"emoji":"🎬"},{"id":"p_latenight","title":"Stay up 30 min late","amount":2,"emoji":"🌙"},{"id":"p_treat","title":"Ice cream / treat run","amount":3,"emoji":"🍦"},{"id":"p_outing","title":"Park / arcade trip","amount":6,"emoji":"🎡"},{"id":"p_smalltoy","title":"Small toy (~$20)","amount":9,"emoji":"🧸"},{"id":"p_bigtoy","title":"Big toy / game (~$50)","amount":22,"emoji":"🎁"},{"id":"p_dayout","title":"Day out, kid's choice","amount":30,"emoji":"🌞"}]}</script>
+<script id="default-catalog" type="application/json">{"rate":2.25,"categories":[{"id":"reading","name":"Reading","emoji":"📚"},{"id":"academics","name":"School","emoji":"🎓"},{"id":"sports","name":"Sports & Activities","emoji":"⚽"},{"id":"home","name":"Home & Character","emoji":"🏡"}],"earnRules":[{"id":"r_story","title":"Read a short storybook","amount":1,"category":"reading","emoji":"📖","cap":{"times":2,"per":"day"}},{"id":"r_readaloud","title":"Read aloud 20 minutes","amount":1,"category":"reading","emoji":"🗣️","cap":{"times":2,"per":"day"}},{"id":"r_chapter","title":"Read a chapter book chapter","amount":1.5,"category":"reading","emoji":"📗","cap":{"times":3,"per":"day"}},{"id":"r_finishbook","title":"Finish a chapter book","amount":5,"category":"reading","emoji":"🏁","cap":{"times":1,"per":"day"}},{"id":"r_bookreport","title":"Write a book report","amount":3,"category":"reading","emoji":"✍️","cap":{"times":1,"per":"day"}},{"id":"a_assign_a","title":"A on an assignment","amount":1.5,"category":"academics","emoji":"🅰️","cap":{"times":4,"per":"day"}},{"id":"a_assign_b","title":"B on an assignment","amount":0.75,"category":"academics","emoji":"🅱️","cap":{"times":4,"per":"day"}},{"id":"a_test_a","title":"A on a test","amount":4,"category":"academics","emoji":"📝","cap":{"times":2,"per":"day"}},{"id":"a_test_b","title":"B on a test","amount":2,"category":"academics","emoji":"📄","cap":{"times":2,"per":"day"}},{"id":"a_homework","title":"Homework all week, no nagging","amount":3,"category":"academics","emoji":"✅","cap":{"times":1,"per":"week"}},{"id":"a_practice","title":"Study/math practice 20 min","amount":1,"category":"academics","emoji":"✏️","cap":{"times":2,"per":"day"}},{"id":"a_report_a","title":"A on report card (per subject)","amount":10,"category":"academics","emoji":"🌟","cap":{"times":8,"per":"day"}},{"id":"a_attendance","title":"Perfect attendance (term)","amount":8,"category":"academics","emoji":"📅","cap":{"times":1,"per":"week"}},{"id":"s_practice","title":"Attend practice","amount":0.5,"category":"sports","emoji":"🏃","cap":{"times":2,"per":"day"}},{"id":"s_game","title":"Play a game","amount":1,"category":"sports","emoji":"🥅","cap":{"times":3,"per":"day"}},{"id":"s_win","title":"Win a game","amount":2,"category":"sports","emoji":"💪","cap":{"times":3,"per":"day"}},{"id":"s_mvp","title":"Game ball / team MVP","amount":10,"category":"sports","emoji":"🏅","cap":{"times":1,"per":"day"}},{"id":"s_tournament","title":"Win a tournament","amount":25,"category":"sports","emoji":"🥈","cap":{"times":1,"per":"day"}},{"id":"s_championship","title":"Win a championship","amount":100,"category":"sports","emoji":"🏆","cap":{"times":1,"per":"day"}},{"id":"h_chores","title":"Chores all week, no reminders","amount":2,"category":"home","emoji":"🧹","cap":{"times":1,"per":"week"}},{"id":"h_room","title":"Room clean all week","amount":1.5,"category":"home","emoji":"🛏️","cap":{"times":1,"per":"week"}},{"id":"h_helping","title":"Helped without being asked","amount":1,"category":"home","emoji":"🤝","cap":{"times":3,"per":"day"}},{"id":"h_kindness","title":"Caught being kind","amount":1,"category":"home","emoji":"❤️","cap":{"times":3,"per":"day"}}],"spendRules":[{"id":"p_cash1","title":"Cash out 1 Mills Buck","amount":1,"emoji":"💵"},{"id":"p_cash5","title":"Cash out 5 Mills Bucks","amount":5,"emoji":"💰"},{"id":"p_screen30","title":"30 min extra screen time","amount":1,"emoji":"📱"},{"id":"p_screen60","title":"1 hour extra screen time","amount":2,"emoji":"🎮"},{"id":"p_dinner","title":"Pick dinner","amount":2,"emoji":"🍕"},{"id":"p_movie","title":"Pick movie night","amount":2,"emoji":"🎬"},{"id":"p_latenight","title":"Stay up 30 min late","amount":2,"emoji":"🌙"},{"id":"p_treat","title":"Ice cream / treat run","amount":3,"emoji":"🍦"},{"id":"p_outing","title":"Park / arcade trip","amount":6,"emoji":"🎡"},{"id":"p_smalltoy","title":"Small toy (~$20)","amount":9,"emoji":"🧸"},{"id":"p_bigtoy","title":"Big toy / game (~$50)","amount":22,"emoji":"🎁"},{"id":"p_dayout","title":"Day out, kid's choice","amount":30,"emoji":"🌞"}]}</script>
 <script>
 (function(){
 "use strict";
@@ -217,7 +219,7 @@ function uid(){ return Math.random().toString(36).slice(2,10) + Date.now().toStr
 
 function freshState(){
   return {
-    v: 1,
+    v: 2,
     rate: DEFAULTS.rate,
     kids: [{ id: uid(), name: "My Kid", emoji: "⭐" }],
     activeKid: null,
@@ -230,6 +232,20 @@ function freshState(){
 
 var S;
 
+/* v1 -> v2: the starter catalog gained per-rule caps. Copy them onto rules the
+   user already has, matched by id. Runs once, so a cap they later clear stays
+   cleared and rules they created themselves are never touched. */
+function migrateCaps(){
+  if(S.v >= 2) return;
+  var byId = {};
+  DEFAULTS.earnRules.forEach(function(r){ if(r.cap) byId[r.id] = r.cap; });
+  S.earnRules.forEach(function(r){
+    var d = byId[r.id];
+    if(!r.cap && d) r.cap = { times: d.times, per: d.per };
+  });
+  S.v = 2;
+}
+
 /* Bring whatever is in S up to a state every view can render against. */
 function repair(){
   if(!S || typeof S !== "object" || !Array.isArray(S.kids) || !S.kids.length){ S = freshState(); }
@@ -239,6 +255,12 @@ function repair(){
   if(!Array.isArray(S.spendRules) || !S.spendRules.length) S.spendRules = freshState().spendRules;
   if(!Array.isArray(S.categories) || !S.categories.length) S.categories = freshState().categories;
   if(!S.activeKid || !S.kids.some(function(k){ return k.id === S.activeKid; })) S.activeKid = S.kids[0].id;
+  migrateCaps();
+  // a hand-edited or hand-written backup can carry a nonsense cap
+  S.earnRules.forEach(function(r){
+    if(r.cap && !(typeof r.cap.times === "number" && r.cap.times > 0)) delete r.cap;
+    else if(r.cap && r.cap.per !== "week") r.cap.per = "day";
+  });
   save();
 }
 
@@ -287,6 +309,42 @@ function kidBalance(id){
   }, 0);
 }
 function monthStart(){ var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }
+function dayStart(){ var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+function weekStart(){
+  var d = new Date(), back = (d.getDay() + 6) % 7;   // weeks run Monday to Sunday
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime();
+}
+
+/* How many times this entry counted against its rule. Entries logged before
+   caps existed have no qty, so recover it from the amount where the rule is
+   still around, and otherwise count the entry once. */
+function entryQty(e){
+  if(typeof e.qty === "number" && e.qty > 0) return e.qty;
+  var r = e.ruleId && S.earnRules.filter(function(x){ return x.id === e.ruleId; })[0];
+  if(r && r.amount > 0){
+    var guess = Math.round(e.amount / r.amount);
+    return guess > 0 ? guess : 1;
+  }
+  return 1;
+}
+
+/* null when the rule has no cap. Caps are advisory: nothing here blocks a log,
+   it only reports where the rule stands in its current day or week. */
+function capUse(rule){
+  if(!rule || !rule.cap || !(rule.cap.times > 0)) return null;
+  var per = rule.cap.per === "week" ? "week" : "day";
+  var since = per === "week" ? weekStart() : dayStart();
+  var used = myEntries().reduce(function(t, e){
+    return t + (e.kind === "earn" && e.ruleId === rule.id && e.ts >= since ? entryQty(e) : 0);
+  }, 0);
+  return {
+    used: used,
+    limit: rule.cap.times,
+    per: per,
+    left: Math.max(0, rule.cap.times - used),
+    label: per === "week" ? "this week" : "today"
+  };
+}
 function sumSince(kind, ts){
   return myEntries().reduce(function(t,e){
     return t + (e.kind === kind && e.ts >= ts ? e.amount : 0);
@@ -308,13 +366,14 @@ function dayLabel(ts){
 function buzz(ms){ if(navigator.vibrate){ try{ navigator.vibrate(ms || 12); }catch(e){} } }
 
 /* ============================ mutations ============================ */
-function addEntry(kind, title, amount, emoji, note){
+function addEntry(kind, title, amount, emoji, note, ruleId, qty){
   var e = {
     id: uid(), kid: S.activeKid, ts: Date.now(),
     kind: kind, title: title, amount: amount,
     emoji: emoji || (kind === "earn" ? "⭐" : "🎁"),
     note: note || ""
   };
+  if(ruleId){ e.ruleId = ruleId; e.qty = qty > 0 ? qty : 1; }
   S.entries.push(e);
   save(); render(); buzz(14);
   toast((kind === "earn" ? "+" : "−") + mb(amount) + " MB · " + title, "Undo", function(){
@@ -432,12 +491,7 @@ function viewHome(){
   }).slice(0, 5);
 
   var h = '<h2 class="sec">Quick add</h2><div class="card">' +
-    quick.map(function(r){
-      return '<button class="row" data-act="earn" data-id="' + r.id + '">' +
-        '<span class="emo">' + esc(r.emoji) + '</span>' +
-        '<span class="txt"><span class="t">' + esc(r.title) + '</span><span class="s">' + usd(r.amount) + '</span></span>' +
-        '<span class="amt earn">+' + mb(r.amount) + "</span></button>";
-    }).join("") + "</div>" +
+    quick.map(function(r){ return ruleRow(r, "earn", "earn", "+"); }).join("") + "</div>" +
     '<div class="btnrow"><button class="btn ghost" data-act="custom" data-kind="earn">➕ Custom earn</button>' +
     '<button class="btn ghost" data-act="custom" data-kind="spend">🎁 Custom spend</button></div>' +
     '<h2 class="sec">Recent</h2>';
@@ -449,12 +503,29 @@ function viewHome(){
   return h + '<div class="card">' + recent.map(function(e){ return entryRow(e, true); }).join("") + "</div>";
 }
 
+/* "$2.25", or "$2.25 · 2 of 3 left today" once the rule has a cap. */
+function ruleSub(r, kindClass){
+  var base = usd(r.amount);
+  if(kindClass !== "earn") return base;
+  var c = capUse(r);
+  if(!c) return base;
+  if(c.left === 0) return base + " · limit reached " + c.label;
+  return base + " · " + c.left + " of " + c.limit + " left " + c.label;
+}
+
+function ruleRow(r, act, kindClass, sign){
+  var c = kindClass === "earn" ? capUse(r) : null;
+  var atLimit = !!c && c.left === 0;
+  return '<button class="row' + (atLimit ? " capped" : "") + '" data-act="' + act + '" data-id="' + r.id + '">' +
+    '<span class="emo">' + esc(r.emoji) + '</span>' +
+    '<span class="txt"><span class="t">' + esc(r.title) + '</span>' +
+    '<span class="s">' + ruleSub(r, kindClass) + '</span></span>' +
+    '<span class="amt ' + kindClass + '">' + sign + mb(r.amount) + "</span></button>";
+}
+
 function ruleList(rules, act, kindClass, sign){
   return '<div class="card">' + rules.map(function(r){
-    return '<button class="row" data-act="' + act + '" data-id="' + r.id + '">' +
-      '<span class="emo">' + esc(r.emoji) + '</span>' +
-      '<span class="txt"><span class="t">' + esc(r.title) + '</span><span class="s">' + usd(r.amount) + '</span></span>' +
-      '<span class="amt ' + kindClass + '">' + sign + mb(r.amount) + "</span></button>";
+    return ruleRow(r, act, kindClass, sign);
   }).join("") + "</div>";
 }
 
@@ -558,17 +629,21 @@ function viewSettings(){
 function sheetQuantity(rule, kind){
   var qty = 1;
   var sign = kind === "earn" ? "+" : "−";
+  var cap = kind === "earn" ? capUse(rule) : null;
   openSheet(
     "<h3>" + esc(rule.emoji) + " " + esc(rule.title) + "</h3>" +
-    '<p class="sub">' + mb(rule.amount) + " Mills Bucks · " + usd(rule.amount) + " each</p>" +
+    '<p class="sub">' + mb(rule.amount) + " Mills Bucks · " + usd(rule.amount) + " each" +
+      (cap ? " · " + cap.limit + " a " + cap.per : "") + "</p>" +
     '<div class="stepper"><button data-q="-1">−</button><span class="q" id="q">1</span><button data-q="1">+</button></div>' +
     '<label class="field"><span>Note (optional)</span><input id="note" placeholder="e.g. math test, Mrs. Lee"></label>' +
     '<div class="preview" id="prev"></div>' +
+    (cap ? '<div id="capwarn"></div>' : "") +
     (kind === "spend" ? '<div id="warn"></div>' : "") +
     '<div class="btnrow"><button class="btn ghost" data-act="closesheet">Cancel</button>' +
     '<button class="btn" id="confirm">' + (kind === "earn" ? "Add" : "Spend") + "</button></div>",
     function(){
       var qEl = document.getElementById("q"), prev = document.getElementById("prev");
+      var confirmBtn = document.getElementById("confirm");
       function paint(){
         qEl.textContent = qty;
         var tot = Math.round(rule.amount * qty * 100) / 100;
@@ -579,6 +654,17 @@ function sheetQuantity(rule, kind){
             ? '<div class="warn">That is more than the current balance of ' + mb(balance()) +
               " MB. You can still log it — the balance will go negative.</div>" : "";
         }
+        var cw = document.getElementById("capwarn");
+        if(cw && cap){
+          var over = qty > cap.left;
+          cw.innerHTML = over
+            ? '<div class="warn">' + (cap.left === 0
+                ? "Already at the limit of " + cap.limit + " " + cap.label + "."
+                : "Only " + cap.left + " of " + cap.limit + " left " + cap.label + ".") +
+              " Logging this goes over the limit.</div>"
+            : '<p class="hint">' + cap.used + " of " + cap.limit + " used " + cap.label + ".</p>";
+          confirmBtn.textContent = over ? "Add over limit" : "Add";
+        }
       }
       paint();
       document.getElementById("sheet").querySelectorAll("[data-q]").forEach(function(b){
@@ -587,10 +673,10 @@ function sheetQuantity(rule, kind){
           paint(); buzz(8);
         });
       });
-      document.getElementById("confirm").addEventListener("click", function(){
+      confirmBtn.addEventListener("click", function(){
         var note = document.getElementById("note").value.trim();
-        var e = addEntry(kind, rule.title, Math.round(rule.amount * qty * 100) / 100, rule.emoji, note);
-        e.ruleId = rule.id; save();
+        addEntry(kind, rule.title, Math.round(rule.amount * qty * 100) / 100,
+                 rule.emoji, note, rule.id, qty);
         closeSheet();
       });
     }
@@ -706,6 +792,17 @@ function sheetRule(kind, id){
     '<label class="field"><span>Mills Bucks</span><input id="ramt" type="number" inputmode="decimal" step="0.25" min="0" value="' + r.amount + '"></label>' +
     '<label class="field"><span>Emoji</span><input id="remoji" value="' + esc(r.emoji) + '" maxlength="4"></label>' +
     (kind === "earn" ? '<label class="field"><span>Category</span><select id="rcat">' + catOpts + "</select></label>" : "") +
+    (kind === "earn"
+      ? '<label class="field"><span>Limit</span>' +
+        '<input id="rcapn" type="number" inputmode="numeric" step="1" min="0" placeholder="No limit" value="' +
+          (r.cap && r.cap.times > 0 ? r.cap.times : "") + '"></label>' +
+        '<label class="field"><span>Per</span><select id="rcapper">' +
+        '<option value="day"' + (!r.cap || r.cap.per !== "week" ? " selected" : "") + ">day</option>" +
+        '<option value="week"' + (r.cap && r.cap.per === "week" ? " selected" : "") + ">week</option>" +
+        "</select></label>" +
+        '<p class="hint">How many times this can be logged per period. Leave the ' +
+        "limit blank for no cap. Going over is allowed — the app warns and labels it.</p>"
+      : "") +
     '<div class="preview" id="rprev"></div>' +
     '<div class="btnrow"><button class="btn ghost" data-act="closesheet">Cancel</button>' +
     '<button class="btn" id="rsave">Save</button></div>' +
@@ -724,6 +821,15 @@ function sheetRule(kind, id){
         r.amount = Math.round(n * 100) / 100;
         r.emoji = document.getElementById("remoji").value.trim() || "⭐";
         var c = document.getElementById("rcat"); if(c) r.category = c.value;
+        var capn = document.getElementById("rcapn");
+        if(capn){
+          var times = parseInt(capn.value, 10);
+          if(isFinite(times) && times > 0){
+            r.cap = { times: times, per: document.getElementById("rcapper").value };
+          } else {
+            delete r.cap;   // blank or zero means no limit
+          }
+        }
         if(isNew) rules.push(r);
         save(); render(); sheetRules(kind);
       });
