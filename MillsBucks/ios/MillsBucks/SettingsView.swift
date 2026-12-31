@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var exporting = false
     @State private var importing = false
     @State private var importError: String?
+    @State private var importLeftOut = 0
 
     var body: some View {
         NavigationStack {
@@ -78,6 +79,14 @@ struct SettingsView: View {
                     Button { importing = true } label: {
                         Label("Import backup", systemImage: "square.and.arrow.down")
                     }
+                    ForEach(store.damagedCopies, id: \.self) { copy in
+                        ShareLink(item: copy) {
+                            Label("Share history that could not be read", systemImage: "exclamationmark.triangle")
+                        }
+                        .swipeActions {
+                            Button("Delete", role: .destructive) { store.deleteDamagedCopy(copy) }
+                        }
+                    }
                 } header: {
                     Text("Data")
                 } footer: {
@@ -100,11 +109,18 @@ struct SettingsView: View {
                     let url = try result.get()
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    try store.importJSON(try Data(contentsOf: url))
+                    importLeftOut = try store.importJSON(try Data(contentsOf: url))
                     rateText = Format.mb(store.rate)
                 } catch {
-                    importError = "That file could not be read as a Mills Bucks backup."
+                    importError = "That file could not be read as a Mills Bucks backup. Nothing was changed."
                 }
+            }
+            .alert("Backup restored", isPresented: Binding(
+                get: { importLeftOut > 0 },
+                set: { if !$0 { importLeftOut = 0 } })) {
+                Button("OK") { importLeftOut = 0 }
+            } message: {
+                Text("Some of it could not be read and was left out. Entries left out: \(importLeftOut).")
             }
             .alert("Import failed", isPresented: Binding(
                 get: { importError != nil },

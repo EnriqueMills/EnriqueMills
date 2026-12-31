@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct RootView: View {
+    @EnvironmentObject private var store: Store
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
         TabView {
             HomeView()
@@ -13,6 +16,30 @@ struct RootView: View {
                 .tabItem { Label("History", systemImage: "list.bullet.rectangle.fill") }
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape.fill") }
+        }
+        // the app can stay open for days, so "left today" has to notice midnight
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { store.refreshDay() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
+            .receive(on: DispatchQueue.main)) { _ in store.refreshDay() }
+    }
+}
+
+/// Says so when saved history could not be read. Empty otherwise.
+struct DamagedDataNotice: View {
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        if !store.canSave || !store.damagedCopies.isEmpty {
+            Section {
+                Label(store.canSave
+                      ? "Some saved history could not be read. An exact copy of it is in Settings."
+                      : "Saved history could not be read. It has been left alone, and new entries are not being saved. Restore a backup in Settings.",
+                      systemImage: "exclamationmark.triangle")
+                    .font(.subheadline)
+                    .foregroundStyle(.orange)
+            }
         }
     }
 }

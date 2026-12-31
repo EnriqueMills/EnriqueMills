@@ -7,9 +7,21 @@ final class Store: ObservableObject {
 
     @Published private(set) var data: AppData
 
-    private let fileURL: URL
+    /// The day the limits on screen were counted for. Publishing a new one
+    /// redraws every row that says "left today".
+    @Published private(set) var today: Date
 
-    init(fileURL: URL? = nil) {
+    /// Exact copies of saved files that could not be read, newest first.
+    @Published private(set) var damagedCopies: [URL] = []
+
+    /// False while the saved file could be neither read nor copied. Writing
+    /// then would destroy the only copy, so save() waits for a restore.
+    @Published private(set) var canSave = true
+
+    private let fileURL: URL
+    private let now: () -> Date
+
+    init(fileURL: URL? = nil, now: @escaping () -> Date = { Date() }) {
         let resolved: URL
         if let fileURL = fileURL {
             resolved = fileURL
@@ -22,13 +34,16 @@ final class Store: ObservableObject {
             resolved = dir.appendingPathComponent("MillsBucks.json")
         }
         self.fileURL = resolved
+        self.now = now
+        today = Calendar.current.startOfDay(for: now())
 
-        if let raw = try? Data(contentsOf: resolved),
-           let decoded = try? JSONDecoder().decode(AppData.self, from: raw) {
-            data = decoded
-        } else {
-            data = Catalog.starterData()
+        let saved = (try? Data(contentsOf: resolved)).flatMap { try? Backup.read($0) }
+        data = saved?.data ?? Catalog.starterData()
+        let readWhole = saved?.dropped == 0
+        if !readWhole && FileManager.default.fileExists(atPath: resolved.path) {
+            keepDamagedFile()
         }
+        damagedCopies = findDamagedCopies()
         repair()
         save()
     }
@@ -116,10 +131,16 @@ final class Store: ObservableObject {
         return CapUse(used: used, limit: cap.times, period: cap.per)
     }
 
+    /// Call when the app comes back to the front, and at midnight.
+    func refreshDay() {
+        let day = Calendar.current.startOfDay(for: now())
+        if day != today { today = day }
+    }
+
     /// Midnight today, or the most recent Monday — weeks run Monday to Sunday.
     private func periodStart(_ per: CapPeriod) -> Date {
         let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
+        let today = cal.startOfDay(for: now())
         guard per == .week else { return today }
         let back = (cal.component(.weekday, from: today) + 5) % 7
         return cal.date(byAdding: .day, value: -back, to: today) ?? today
@@ -130,7 +151,7 @@ final class Store: ObservableObject {
     @discardableResult
     func add(kind: EntryKind, title: String, amount: Double, emoji: String,
              note: String = "", ruleID: String? = nil, qty: Int = 1) -> LedgerEntry {
-        let entry = LedgerEntry(kidID: activeKid.id, kind: kind, title: title,
+        let entry = LedgerEntry(kidID: activeKid.id, date: now(), kind: kind, title: title,
                                 amount: rounded(amount), emoji: emoji, note: note,
                                 ruleID: ruleID, qty: ruleID == nil ? nil : max(1, qty))
         data.entries.append(entry)
@@ -217,24 +238,40 @@ final class Store: ObservableObject {
         return (try? encoder.encode(data)) ?? Data()
     }
 
-    enum ImportError: Error { case unreadable }
-
-    func importJSON(_ raw: Data) throws {
-        let decoder = JSONDecoder()
-        guard let decoded = try? decoder.decode(AppData.self, from: raw) else {
-            // Fall back to the web app's export, which encodes dates as ISO-8601.
-            decoder.dateDecodingStrategy = .iso8601
-            guard let iso = try? decoder.decode(AppData.self, from: raw) else {
-                throw ImportError.unreadable
-            }
-            data = iso
-            repair()
-            save()
-            return
-        }
-        data = decoded
+    /// Replaces everything with a backup from this app or the web app. Throws,
+    /// changing nothing, when the backup cannot be used. Returns how many of its
+    /// entries could not be read and were left out.
+    @discardableResult
+    func importJSON(_ raw: Data) throws -> Int {
+        let backup = try Backup.read(raw)
+        data = backup.data
+        canSave = true
         repair()
         save()
+        return backup.dropped
+    }
+
+    // MARK: - Damaged data
+
+    private static let damagedPrefix = "MillsBucks-damaged-"
+
+    private func keepDamagedFile() {
+        let copy = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("\(Self.damagedPrefix)\(Int(now().timeIntervalSince1970)).json")
+        do { try FileManager.default.copyItem(at: fileURL, to: copy) } catch { canSave = false }
+    }
+
+    private func findDamagedCopies() -> [URL] {
+        let folder = fileURL.deletingLastPathComponent()
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files
+            .filter { $0.lastPathComponent.hasPrefix(Self.damagedPrefix) }
+            .sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+
+    func deleteDamagedCopy(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+        damagedCopies = findDamagedCopies()
     }
 
     func eraseAll() {
@@ -278,6 +315,7 @@ final class Store: ObservableObject {
     }
 
     private func save() {
+        guard canSave else { return }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .prettyPrinted
         guard let raw = try? encoder.encode(data) else { return }

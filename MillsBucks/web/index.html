@@ -213,6 +213,7 @@ h2.sec::after{content:"";flex:1;height:1px;background:var(--rule)}
 
 /* ============================ storage ============================ */
 var KEY = "millsbucks.v1";
+var DAMAGED = "millsbucks.damaged.";   // + timestamp: exact copies of data that could not be read
 var DEFAULTS = JSON.parse(document.getElementById("default-catalog").textContent);
 
 function uid(){ return Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4); }
@@ -264,18 +265,144 @@ function repair(){
   save();
 }
 
-/* Read from storage, discarding anything already in memory. Only for boot and
-   reset — restoring a backup calls repair() directly, or the freshly imported
-   data would be overwritten by the copy still on disk. */
-function load(){
-  S = null;
+/* An iOS backup holds the same things under different names. Its dates are
+   ISO text in an export, or seconds since 2001 in the app's own file. */
+function fromIOS(d){
+  function rule(r){
+    if(!r || typeof r !== "object") return r;
+    return { id: r.id, title: r.title, amount: r.amount, emoji: r.emoji, category: r.categoryID, cap: r.cap };
+  }
+  return {
+    v: d.version, rate: d.rate, kids: d.kids, activeKid: d.activeKidID,
+    entries: d.entries.map(function(e){
+      if(!e || typeof e !== "object") return e;
+      return {
+        id: e.id, kid: e.kidID, kind: e.kind, title: e.title, amount: e.amount,
+        ts: typeof e.date === "number" ? (e.date + 978307200) * 1000 : Date.parse(e.date),
+        emoji: e.emoji, note: e.note, ruleId: e.ruleID, qty: e.qty
+      };
+    }),
+    earnRules: Array.isArray(d.earnRules) ? d.earnRules.map(rule) : [],
+    spendRules: Array.isArray(d.spendRules) ? d.spendRules.map(rule) : [],
+    categories: d.categories
+  };
+}
+
+/* Everything that arrives as JSON goes through here: the saved ledger, a web
+   backup, an iOS backup. Gives { state, dropped } with only well-formed records
+   in state, or { error } when using it would lose the history it claims to hold. */
+function readData(d){
+  if(!d || typeof d !== "object" || !Array.isArray(d.kids) || !Array.isArray(d.entries)){
+    return { error: "That is not a Mills Bucks backup." };
+  }
+  if("activeKidID" in d || d.entries.some(function(e){ return e && typeof e === "object" && "kidID" in e; })) d = fromIOS(d);
+
+  var renamed = {}, dropped = 0;
+  // ids go into the page's markup, so an odd one is swapped for a fresh one, the same everywhere
+  function safeId(x){
+    var id = String(x);
+    if(/^[A-Za-z0-9_-]{1,64}$/.test(id)) return id;
+    return renamed["$" + id] || (renamed["$" + id] = uid());
+  }
+  function has(x){ return x !== undefined && x !== null && x !== ""; }
+  function text(x, fallback){ return has(x) ? String(x) : fallback; }
+  function money(x){ var n = has(x) ? Number(x) : NaN; return isFinite(n) && n >= 0 ? n : null; }
+  function records(list, read){
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function(x){
+      var r = x && typeof x === "object" ? read(x) : null;
+      if(r) out.push(r); else dropped++;
+    });
+    return out;
+  }
+  function rule(emoji){
+    return function(r){
+      var amount = money(r.amount);
+      if(!has(r.id) || !amount) return null;
+      var out = { id: safeId(r.id), title: text(r.title, "Untitled"), amount: amount, emoji: text(r.emoji, emoji) };
+      if(has(r.category)) out.category = safeId(r.category);
+      if(r.cap && Number(r.cap.times) > 0) out.cap = { times: Math.floor(Number(r.cap.times)) || 1, per: r.cap.per === "week" ? "week" : "day" };
+      return out;
+    };
+  }
+
+  var known = {};
+  var kids = records(d.kids, function(k){
+    if(!has(k.id)) return null;
+    var id = safeId(k.id);
+    known["$" + id] = true;
+    return { id: id, name: text(k.name, "Kid"), emoji: text(k.emoji, "\u2b50") };
+  });
+  if(!kids.length) return { error: "That backup has no kids in it, so there is nothing to restore." };
+
+  var entries = records(d.entries, function(e){
+    var amount = money(e.amount), ts = Number(e.ts), kid = safeId(e.kid);
+    if(!known["$" + kid] || amount === null || !has(e.ts) || !isFinite(ts)) return null;
+    if(e.kind !== "earn" && e.kind !== "spend") return null;
+    var out = {
+      id: has(e.id) ? safeId(e.id) : uid(), kid: kid, ts: ts, kind: e.kind,
+      title: text(e.title, e.kind === "earn" ? "Bonus" : "Reward"), amount: amount,
+      emoji: text(e.emoji, e.kind === "earn" ? "\u2b50" : "\ud83c\udf81"), note: text(e.note, "")
+    };
+    if(has(e.ruleId)) out.ruleId = safeId(e.ruleId);
+    if(Number(e.qty) > 0) out.qty = Number(e.qty);
+    return out;
+  });
+  if(d.entries.length && !entries.length) return { error: "None of the entries in that backup can be read." };
+
+  return {
+    dropped: dropped,
+    state: {
+      v: Number(d.v) || 1,
+      rate: Number(d.rate),
+      kids: kids,
+      activeKid: has(d.activeKid) ? safeId(d.activeKid) : null,
+      entries: entries,
+      earnRules: records(d.earnRules, rule("\u2b50")),
+      spendRules: records(d.spendRules, rule("\ud83c\udf81")),
+      categories: records(d.categories, function(c){
+        return has(c.id) ? { id: safeId(c.id), name: text(c.name, "Other"), emoji: text(c.emoji, "") } : null;
+      })
+    }
+  };
+}
+
+/* True while the stored ledger could be neither read nor copied. Saving then
+   would destroy the only copy, so save() waits for a restore or an erase. */
+var frozen = false;
+
+function keepDamaged(raw){
+  try{ localStorage.setItem(DAMAGED + Date.now(), raw); }
+  catch(e){ frozen = true; }
+}
+/* Keys holding data that could not be read, newest first. */
+function damagedKeys(){
+  var keys = [];
   try{
-    var raw = localStorage.getItem(KEY);
-    if(raw){ S = JSON.parse(raw); }
-  }catch(e){ /* private mode / corrupt: fall through to a fresh state */ }
+    for(var i = 0; i < localStorage.length; i++){
+      var k = localStorage.key(i);
+      if(k && k.indexOf(DAMAGED) === 0) keys.push(k);
+    }
+  }catch(e){ /* storage blocked: nothing to list */ }
+  keys.sort().reverse();
+  return frozen ? [KEY].concat(keys) : keys;
+}
+
+/* Read from storage, discarding anything already in memory. Only for boot and
+   reset. Whatever cannot be read is copied aside before repair() saves over it. */
+function load(){
+  S = null; frozen = false;
+  var raw = null, got = null;
+  try{ raw = localStorage.getItem(KEY); }catch(e){ /* private mode: start fresh */ }
+  if(raw){
+    try{ got = readData(JSON.parse(raw)); }catch(e){ got = { error: "damaged" }; }
+    if(got.error || got.dropped) keepDamaged(raw);
+    if(got.state) S = got.state;
+  }
   repair();
 }
 function save(){
+  if(frozen) return;
   try{ localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ /* storage blocked: app still works for this session */ }
 }
@@ -363,6 +490,7 @@ function dayLabel(ts){
   return d.toLocaleDateString(undefined, { weekday:"short", month:"short", day:"numeric",
     year: d.getFullYear() === n.getFullYear() ? undefined : "numeric" });
 }
+function count(n, one, many){ return n + " " + (n === 1 ? one : many); }
 function buzz(ms){ if(navigator.vibrate){ try{ navigator.vibrate(ms || 12); }catch(e){} } }
 
 /* ============================ mutations ============================ */
@@ -408,17 +536,34 @@ function toast(msg, actionLabel, fn){
 function hideToast(){ document.getElementById("toast").classList.remove("on"); }
 
 /* ============================ sheet ============================ */
+var onNewDay = null;   // the open sheet's own refresh, if it shows a limit
 function openSheet(html, after){
+  onNewDay = null;
   document.getElementById("sheetbody").innerHTML = html;
   document.getElementById("sheet").classList.add("on");
   document.getElementById("scrim").classList.add("on");
   if(after) after();
 }
 function closeSheet(){
+  onNewDay = null;
   document.getElementById("sheet").classList.remove("on");
   document.getElementById("scrim").classList.remove("on");
 }
 document.getElementById("scrim").addEventListener("click", closeSheet);
+
+/* claude.ai's viewer ignores confirm() and alert(), so the page asks for itself. */
+function sheetConfirm(title, body, action, onYes, onNo){
+  openSheet(
+    "<h3>" + esc(title) + "</h3>" +
+    '<p class="sub">' + esc(body) + "</p>" +
+    '<div class="btnrow"><button class="btn ghost" id="cno">Cancel</button>' +
+    '<button class="btn danger" id="cyes">' + esc(action) + "</button></div>",
+    function(){
+      document.getElementById("cno").addEventListener("click", onNo || closeSheet);
+      document.getElementById("cyes").addEventListener("click", onYes);
+    }
+  );
+}
 
 /* ============================ tabs ============================ */
 function icon(d){ return '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + "</svg>"; }
@@ -432,7 +577,9 @@ var TABS = [
 var tab = "home";
 
 /* ============================ render ============================ */
+var shownDay = null;   // the day the limits on screen were counted for
 function render(){
+  shownDay = dayStart();
   renderKids(); renderBalance(); renderTabs();
   var v = document.getElementById("view");
   v.innerHTML = ({ home:viewHome, earn:viewEarn, spend:viewSpend, history:viewHistory, settings:viewSettings })[tab]();
@@ -490,7 +637,7 @@ function viewHome(){
     return (counts[b.id]||0) - (counts[a.id]||0);
   }).slice(0, 5);
 
-  var h = '<h2 class="sec">Quick add</h2><div class="card">' +
+  var h = damagedNotice() + '<h2 class="sec">Quick add</h2><div class="card">' +
     quick.map(function(r){ return ruleRow(r, "earn", "earn", "+"); }).join("") + "</div>" +
     '<div class="btnrow"><button class="btn ghost" data-act="custom" data-kind="earn">➕ Custom earn</button>' +
     '<button class="btn ghost" data-act="custom" data-kind="spend">🎁 Custom spend</button></div>' +
@@ -610,7 +757,7 @@ function viewSettings(){
     '<span class="txt"><span class="t">Spending rules</span><span class="s">' + S.spendRules.length + " rewards</span></span>" +
     '<span class="amt">›</span></button></div>';
 
-  h += '<h2 class="sec">Data</h2><div class="card">' +
+  h += '<h2 class="sec">Data</h2>' + damagedNotice() + '<div class="card" style="margin-top:12px">' +
     '<button class="row" data-act="export"><span class="emo">📤</span><span class="txt"><span class="t">Export backup</span>' +
     '<span class="s">Download a JSON file of everything</span></span><span class="amt">›</span></button>' +
     '<button class="row" data-act="import"><span class="emo">📥</span><span class="txt"><span class="t">Import backup</span>' +
@@ -656,6 +803,7 @@ function sheetQuantity(rule, kind){
         }
         var cw = document.getElementById("capwarn");
         if(cw && cap){
+          cap = capUse(rule);
           var over = qty > cap.left;
           cw.innerHTML = over
             ? '<div class="warn">' + (cap.left === 0
@@ -667,6 +815,7 @@ function sheetQuantity(rule, kind){
         }
       }
       paint();
+      onNewDay = paint;
       document.getElementById("sheet").querySelectorAll("[data-q]").forEach(function(b){
         b.addEventListener("click", function(){
           qty = Math.max(1, Math.min(99, qty + parseInt(b.dataset.q, 10)));
@@ -752,11 +901,14 @@ function sheetKid(kid){
       });
       var d = document.getElementById("kdel");
       if(d) d.addEventListener("click", function(){
-        if(!confirm("Remove " + k.name + " and every entry for them? This cannot be undone.")) return;
-        S.kids = S.kids.filter(function(x){ return x.id !== k.id; });
-        S.entries = S.entries.filter(function(x){ return x.kid !== k.id; });
-        S.activeKid = S.kids[0].id;
-        save(); render(); closeSheet();
+        sheetConfirm("Remove " + k.name + "?",
+          "This also deletes " + k.name + "\u2019s " + count(kidCount(k.id), "entry", "entries") + ". It cannot be undone.",
+          "Remove", function(){
+            S.kids = S.kids.filter(function(x){ return x.id !== k.id; });
+            S.entries = S.entries.filter(function(x){ return x.kid !== k.id; });
+            S.activeKid = S.kids[0].id;
+            save(); render(); closeSheet();
+          }, function(){ sheetKid(k); });
       });
     }
   );
@@ -784,7 +936,7 @@ function sheetRule(kind, id){
   var r = rules.filter(function(x){ return x.id === id; })[0] ||
     { id: uid(), title: "", amount: 1, emoji: kind === "earn" ? "⭐" : "🎁", category: S.categories[0].id };
   var catOpts = S.categories.map(function(c){
-    return '<option value="' + c.id + '"' + (c.id === r.category ? " selected" : "") + ">" + c.emoji + " " + esc(c.name) + "</option>";
+    return '<option value="' + c.id + '"' + (c.id === r.category ? " selected" : "") + ">" + esc(c.emoji) + " " + esc(c.name) + "</option>";
   }).join("");
   openSheet(
     "<h3>" + (isNew ? "New rule" : "Edit rule") + "</h3>" +
@@ -858,6 +1010,14 @@ function saveViaAnchor(json, name){
   toast("Backup downloaded");
 }
 
+function copyText(ta, done){
+  ta.select();
+  var byHand = function(){ toast("Select the text and copy it by hand"); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).then(function(){ toast(done); }, byHand);
+  } else { byHand(); }
+}
+
 /* Hosts that sandbox the page (the Claude artifact viewer) block file saves
    outright, so hand the backup over as selectable text rather than appear to
    work and write nothing. */
@@ -872,16 +1032,7 @@ function showBackupText(json){
     function(){
       var ta = document.getElementById("bkp");
       ta.value = json;
-      document.getElementById("copybkp").addEventListener("click", function(){
-        ta.select();
-        if(navigator.clipboard && navigator.clipboard.writeText){
-          navigator.clipboard.writeText(json).then(
-            function(){ toast("Backup copied"); },
-            function(){ toast("Select the text and copy it by hand"); });
-        } else {
-          toast("Select the text and copy it by hand");
-        }
-      });
+      document.getElementById("copybkp").addEventListener("click", function(){ copyText(ta, "Backup copied"); });
     }
   );
 }
@@ -904,33 +1055,43 @@ function doExport(){
   }, function(){ showBackupText(json); });
 }
 
-/* Returns true when the ledger was replaced. */
-function applyBackup(text){
-  var d;
-  try{ d = JSON.parse(text); }
-  catch(e){ alert("That is not valid JSON, so it cannot be a Mills Bucks backup."); return false; }
-  if(!d || !Array.isArray(d.kids) || !Array.isArray(d.entries)){
-    alert("That file is JSON, but not a Mills Bucks backup.");
-    return false;
+/* Check a backup, ask, then replace. Nothing on the device changes until the
+   answer is yes, and a backup that cannot be read never gets as far as asking. */
+function restoreBackup(text){
+  var got;
+  try{ got = readData(JSON.parse(text)); }
+  catch(e){ got = { error: "That is not a Mills Bucks backup. Check that all of it was copied." }; }
+  if(got.error){
+    document.getElementById("imperr").innerHTML =
+      '<div class="warn">' + esc(got.error) + " Nothing was changed.</div>";
+    return;
   }
-  if(!confirm("Replace everything on this device with the backup (" + d.entries.length + " entries)?")) return false;
-  S = d;
-  repair();
-  render();
-  toast("Backup restored · " + d.entries.length + " entries");
-  return true;
+  var b = got.state;
+  sheetConfirm("Replace everything?",
+    "The backup has " + count(b.entries.length, "entry", "entries") + " for " + count(b.kids.length, "kid", "kids") + ". " +
+    "It replaces the " + count(S.entries.length, "entry", "entries") + " on this device now." +
+    (got.dropped ? " " + count(got.dropped, "item", "items") + " in it cannot be read and will be left out." : ""),
+    "Replace", function(){
+      frozen = false;
+      S = b;
+      repair(); render(); closeSheet();
+      toast("Backup restored \u00b7 " + count(b.entries.length, "entry", "entries"));
+    }, function(){ doImport(text); });
 }
 
-function doImport(){
+function doImport(text){
   openSheet(
     "<h3>Import a backup</h3>" +
-    '<p class="sub">Restoring replaces every kid, entry and rule on this device.</p>' +
-    '<div class="btnrow"><button class="btn ghost" id="pickfile">Choose a file…</button></div>' +
+    '<p class="sub">Restoring replaces every kid, entry and rule on this device. Backups from the iOS app work too.</p>' +
+    '<div class="btnrow"><button class="btn ghost" id="pickfile">Choose a file\u2026</button></div>' +
     '<label class="field"><span>Or paste a backup</span>' +
       '<textarea id="pastebkp" rows="6" spellcheck="false" placeholder="Paste the backup text here"></textarea></label>' +
+    '<div id="imperr" role="alert"></div>' +
     '<div class="btnrow"><button class="btn ghost" data-act="closesheet">Cancel</button>' +
     '<button class="btn" id="restorebkp">Restore</button></div>',
     function(){
+      var box = document.getElementById("pastebkp");
+      box.value = text || "";
       document.getElementById("pickfile").addEventListener("click", function(){
         var inp = document.createElement("input");
         inp.type = "file";
@@ -939,16 +1100,54 @@ function doImport(){
           var f = inp.files && inp.files[0];
           if(!f) return;
           var fr = new FileReader();
-          fr.onload = function(){ if(applyBackup(String(fr.result))) closeSheet(); };
-          fr.onerror = function(){ alert("That file could not be read."); };
+          fr.onload = function(){ box.value = String(fr.result); restoreBackup(box.value); };
+          fr.onerror = function(){
+            document.getElementById("imperr").innerHTML = '<div class="warn">That file could not be opened. Nothing was changed.</div>';
+          };
           fr.readAsText(f);
         });
         inp.click();
       });
       document.getElementById("restorebkp").addEventListener("click", function(){
-        var text = document.getElementById("pastebkp").value.trim();
-        if(!text){ toast("Paste a backup, or choose a file"); return; }
-        if(applyBackup(text)) closeSheet();
+        var pasted = box.value.trim();
+        if(!pasted){ toast("Paste a backup, or choose a file"); return; }
+        restoreBackup(pasted);
+      });
+    }
+  );
+}
+
+/* ============================ damaged data ============================ */
+function damagedNotice(){
+  if(!damagedKeys().length) return "";
+  return '<div class="warn" id="damaged">Some saved history could not be read. ' +
+    (frozen ? "It has been left alone, and new entries are not being saved."
+            : "An exact copy of it was kept.") +
+    ' <button data-act="damaged" style="text-decoration:underline;font-weight:800">See your options</button></div>';
+}
+
+function sheetDamaged(){
+  var key = damagedKeys()[0], raw = "";
+  if(!key){ closeSheet(); return; }
+  try{ raw = localStorage.getItem(key) || ""; }catch(e){}
+  openSheet(
+    "<h3>History that could not be read</h3>" +
+    '<p class="sub">If you have a backup, restore it from Import. If you do not, copy the text below somewhere safe: ' +
+      "it is everything that was saved, and it can often be repaired.</p>" +
+    '<label class="field"><span>Saved copy</span><textarea id="dmg" rows="7" readonly></textarea></label>' +
+    '<div class="btnrow"><button class="btn ghost" data-act="import">Import a backup</button>' +
+    '<button class="btn" id="copydmg">Copy</button></div>' +
+    '<div class="btnrow"><button class="btn danger" id="deldmg">Delete this copy</button></div>',
+    function(){
+      var ta = document.getElementById("dmg");
+      ta.value = raw;
+      document.getElementById("copydmg").addEventListener("click", function(){ copyText(ta, "Copied"); });
+      document.getElementById("deldmg").addEventListener("click", function(){
+        sheetConfirm("Delete this copy?", "The history in it cannot be recovered afterwards.", "Delete", function(){
+          try{ localStorage.removeItem(key); }catch(e){}
+          if(key === KEY){ frozen = false; save(); }
+          render(); closeSheet();
+        }, sheetDamaged);
       });
     }
   );
@@ -994,14 +1193,29 @@ document.addEventListener("click", function(ev){
   else if(a === "editrule"){ sheetRule(kind, id); }
   else if(a === "export"){ doExport(); }
   else if(a === "import"){ doImport(); }
+  else if(a === "damaged"){ sheetDamaged(); }
   else if(a === "reset"){
-    if(confirm("Erase every kid, entry and custom rule on this device?")){
-      try{ localStorage.removeItem(KEY); }catch(e){}
-      S = null; load(); tab = "home"; render(); toast("All data erased");
-    }
+    sheetConfirm("Erase everything?",
+      "Every kid, entry and custom rule on this device will be deleted. Export a backup first if you might want them back.",
+      "Erase", function(){
+        try{ damagedKeys().concat(KEY).forEach(function(k){ localStorage.removeItem(k); }); }catch(e){}
+        load(); tab = "home"; render(); closeSheet(); toast("All data erased");
+      });
   }
   else if(a === "closesheet"){ closeSheet(); }
 });
+
+/* The app stays open for days on a phone, so "left today" has to notice midnight:
+   on coming back to the page, and each minute while it is on screen. */
+function checkDay(){
+  if(dayStart() === shownDay) return;
+  render();
+  if(onNewDay) onNewDay();
+}
+document.addEventListener("visibilitychange", checkDay);
+window.addEventListener("pageshow", checkDay);
+window.addEventListener("focus", checkDay);
+setInterval(checkDay, 60000);
 
 /* ============================ boot ============================ */
 load();

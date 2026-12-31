@@ -11,34 +11,36 @@ There are two builds of the same app from the same scoring data:
 | Needs a Mac | No | Yes |
 | Needs an Apple Developer account | No | Free account works, re-sign every 7 days |
 | Works offline | Yes (service worker) | Yes |
-| Verified | 71 automated UI checks pass | Compiles clean in CI; **never run** — see Status |
+| Verified | 98 automated UI checks pass | Storage code tested in CI; the **screens have never been run** — see Status |
 
-Both store data **only on the device**. Nothing is uploaded, there is no account,
-and there is no network call of any kind.
+Both store data **only on the device**. Nothing you log is uploaded and there is no
+account. The web app loads its two typefaces from Google Fonts, which is its only
+request to another site.
 
 ## Status, honestly
 
-The web app is tested: 71 end-to-end checks drive a real browser at iPhone
+The web app is tested: 98 end-to-end checks drive a real browser at iPhone
 viewport size and assert the arithmetic, persistence, multi-kid isolation, undo,
 both colour themes, the backup round trip, and the daily/weekly limits
-(including the one-shot migration that adds them to an existing install). Run them with
+(including the one-shot migration that adds them to an existing install), damaged
+storage, refused and iOS backups, and the reset at midnight. Run them with
 `node tools/test_web.mjs`.
 
-The iOS app **compiles, but has never been run.** It was written on Linux, where
+The iOS app **compiles, but its screens have never been run.** It was written on Linux, where
 no Swift toolchain or Xcode exists, so for a while nothing had type-checked it at
 all. `.github/workflows/ios-build.yml` now builds it on a GitHub-hosted macOS
 runner on every push touching `MillsBucks/ios`, and it comes back clean:
 
 - Xcode 26.6, iPhoneSimulator 26.5 SDK, `-target …-ios16.0-simulator`
 - both the arm64 and x86_64 simulator slices
-- 12 Swift files compiled, linked, `lipo`'d, bundle validated
+- 13 Swift files compiled, linked, `lipo`'d, bundle validated
 - `** BUILD SUCCEEDED **`, zero errors
 
 Hold that result at its actual weight. It proves the code is syntactically and
-type-correct and that the generated `.xcodeproj` is sound. It proves **nothing
-about behaviour**: no one has launched this app, tapped a button, or checked that
-a Mills Buck lands in the ledger. The web app has 47 assertions about what it
-actually does; the iOS app has a compile check. Those are not the same claim.
+type-correct and that the generated `.xcodeproj` is sound. CI also runs the storage
+code on the Mac (`tools/store_checks`): saving, damaged files, backups from both apps,
+limits and midnight. **Nothing has exercised the screens**: no one has launched this
+app or tapped a button.
 
 The first person to run it in a simulator should expect runtime problems the
 compiler cannot see — layout, navigation, a sheet that does not dismiss.
@@ -54,7 +56,7 @@ single hosted page has nothing to point at.
 To install your own copy:
 
 1. Host `web/` anywhere that serves HTTPS (GitHub Pages, Netlify, a Raspberry Pi).
-2. Open it in **Safari** (not Chrome — only Safari can install to the Home Screen).
+2. Open it in **Safari**.
 3. Tap **Share** → **Add to Home Screen** → **Add**.
 
 Self-hosting is what gets you the real thing: your own icon on the Home Screen,
@@ -68,7 +70,12 @@ offline. Data lives in Safari's storage for that site, so:
 
 Export adapts to where the page is running: a normal host downloads the file, a
 sandboxed host that blocks file saves shows the backup as copyable text instead.
-Import takes either a file or pasted text, so the round trip works everywhere.
+Import takes either a file or pasted text, says what it is about to replace, and
+refuses a backup it cannot read without touching what is there. Each app can restore
+the other's backups.
+
+If the saved data itself is ever damaged, the app starts fresh but keeps an exact copy
+of the damaged data and says so on the Home screen.
 
 ## Build the iOS app
 
@@ -228,7 +235,9 @@ tools/
   build_artifact.py          web/index.html -> the hosted single-page build
   gen_xcodeproj.py           rebuild the Xcode project after adding a .swift file
   validate_pbxproj.py        parse the project file, check every reference
-  test_web.mjs               34 end-to-end checks against real Chromium
+  test_web.mjs               98 end-to-end checks against real Chromium
+  store_checks/              runs the iOS storage code on a Mac, in CI
+  fixtures/                  one backup from each app, used by both sets of checks
   render_icons.mjs           re-render the icons
 docs/                        screenshots from the test run
 ```
@@ -236,7 +245,7 @@ docs/                        screenshots from the test run
 ## Running the checks
 
 ```sh
-node tools/test_web.mjs           # web app, 71 assertions, needs Chromium
+node tools/test_web.mjs           # web app, 98 assertions, needs Chromium
 python3 tools/validate_pbxproj.py # Xcode project integrity
 ```
 
